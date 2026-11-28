@@ -236,6 +236,9 @@ async function loadProductDatabaseEngine() {
             const defaultVariant = variations.length > 0 ? variations[0] : null;
             
             const verifiedPrice = defaultVariant ? parseFloat(defaultVariant.price) : (parseFloat(item.price) || 0);
+            const verifiedOriginalPrice = defaultVariant && defaultVariant.original_price
+                ? parseFloat(defaultVariant.original_price)
+                : (item.original_price ? parseFloat(item.original_price) : null);
             const verifiedImage = defaultVariant ? (defaultVariant.image_url || defaultVariant.image) : (item.image || 'assets/placeholder.png');
             const liveStockLevel = defaultVariant ? parseInt(defaultVariant.stock) : (parseInt(item.stock) ?? 0);
             const updatedStatus = liveStockLevel <= 0 ? "sold" : String(item.status || 'available').trim().toLowerCase();
@@ -250,12 +253,14 @@ async function loadProductDatabaseEngine() {
                 id: parsedUniqueId,
                 title: item.title,
                 price: verifiedPrice,
+                original_price: verifiedOriginalPrice,
                 category: item.category || 'Luxury Collection',
                 image: verifiedImage,
                 badge: updatedStatus === "sold" ? "Sold Out" : (item.badge || ''),
                 description: item.description || '',
                 style: item.style ? String(item.style).trim().toLowerCase() : '',
                 created_at: item.created_at || null,
+                gallery_media: item.gallery_media || [],
                 product_variants: variations
             };
         });
@@ -1118,8 +1123,13 @@ function openAdminFormModalForCreation(event) {
     const productIdInput = document.getElementById('formProductId');
     if (productIdInput) productIdInput.disabled = false;
     
-    const previewFrame = document.getElementById('adminFormImagePreviewFrame');
-    if (previewFrame) previewFrame.style.display = "none";
+    ['formMediaUrl1', 'formMediaUrl2', 'formMediaUrl3'].forEach(slotId => {
+        const hiddenEl = document.getElementById(slotId);
+        if (hiddenEl) {
+            hiddenEl.value = "";
+            hiddenEl.dataset.mediaType = "";
+        }
+    });
     
     const variantRowsContainer = document.getElementById('adminFormDynamicVariantsContainer');
     if (variantRowsContainer) variantRowsContainer.innerHTML = ""; 
@@ -1153,29 +1163,51 @@ function openAdminFormModalForEditing(event, id) {
     const product = productDatabase.find(p => p.id === parseInt(id));
     if (!product) return;
 
-    const filePicker = document.getElementById('formProductImageFilePicker');
-    if (filePicker) filePicker.value = "";
+    const formNode = document.getElementById('masterJewelryAdminForm');
+    if (formNode) formNode.reset();
 
     document.getElementById('formActionProductId').value = product.id;
     document.getElementById('formProductId').value = product.id;
     document.getElementById('formProductId').disabled = true;
-    document.getElementById('formProductTitle').value = product.title;
-    document.getElementById('formProductCategory').value = product.category;
-    document.getElementById('formProductPrice').value = product.price;
+    document.getElementById('formProductTitle').value = product.title || '';
+    document.getElementById('formProductCategory').value = product.category || 'Necklaces';
+    document.getElementById('formProductPrice').value = product.price || 0;
+    const origPriceEl = document.getElementById('formProductOriginalPrice');
+    if (origPriceEl) origPriceEl.value = product.original_price || '';
     
     const liveCacheData = MASTER_LIVE_INVENTORY_CACHE[product.id];
-    const trueCurrentStock = liveCacheData ? liveCacheData.stock : product.stock;
+    const trueCurrentStock = liveCacheData ? liveCacheData.stock : (parseInt(product.stock) || 0);
     document.getElementById('formProductStock').value = trueCurrentStock;
-    document.getElementById('formProductBadge').value = product.badge === "Sold Out" ? "" : product.badge;
+    document.getElementById('formProductBadge').value = product.badge === "Sold Out" ? "" : (product.badge || '');
     document.getElementById('formProductStyle').value = product.style ? String(product.style).trim().toLowerCase() : "";
-    document.getElementById('formProductImage').value = product.image;
-    document.getElementById('formProductDesc').value = product.description;
+    document.getElementById('formProductDesc').value = product.description || '';
 
-    const previewFrame = document.getElementById('adminFormImagePreviewFrame');
-    const previewVisual = document.getElementById('adminFormImagePreviewVisual');
-    if (previewFrame && previewVisual && product.image) {
-        previewVisual.src = product.image;
-        previewFrame.style.display = "block";
+    // Preserve existing parent/default media URLs across all 3 slots
+    const existingVariants = product.product_variants || [];
+    const defaultVariant = existingVariants.length > 0 ? existingVariants[0] : null;
+    let existingGallery = (Array.isArray(product.gallery_media) && product.gallery_media.length > 0)
+        ? product.gallery_media
+        : (defaultVariant && Array.isArray(defaultVariant.gallery_media) ? defaultVariant.gallery_media : []);
+
+    if (existingGallery.length === 0 && product.image && product.image !== 'assets/placeholder.png') {
+        existingGallery = [{ type: 'image', url: product.image }];
+    }
+
+    [0, 1, 2].forEach(idx => {
+        const hiddenUrlEl = document.getElementById(`formMediaUrl${idx + 1}`);
+        const item = existingGallery[idx];
+        if (hiddenUrlEl) {
+            hiddenUrlEl.value = item ? (item.url || '') : '';
+            hiddenUrlEl.dataset.mediaType = item ? (item.type || 'image') : 'image';
+        }
+    });
+
+    if (existingGallery[2] && existingGallery[2].type === 'video') {
+        const vidRadio = document.querySelector('input[name="slot3Type"][value="video"]');
+        if (vidRadio) vidRadio.checked = true;
+    } else {
+        const imgRadio = document.querySelector('input[name="slot3Type"][value="image"]');
+        if (imgRadio) imgRadio.checked = true;
     }
 
     document.getElementById('adminFormModalTitle').innerHTML = `<i class="fas fa-edit" style="color:#ffd700;"></i> Edit Product #${product.id}`;
@@ -1187,7 +1219,6 @@ function openAdminFormModalForEditing(event, id) {
         document.body.style.overflow = 'hidden';
     }
 
-    const existingVariants = product.product_variants || [];
     let hasRealVariants = false;
     if (existingVariants.length > 1) {
         hasRealVariants = true;
@@ -1324,6 +1355,7 @@ function renderInventoryTable() {
             : (r.stock <= 2 ? { label: 'Low Stock', className: 'inventory-status-low' } : { label: 'In Stock', className: 'inventory-status-healthy' });
 
         const safeLabel = `${r.productTitle} - ${r.colorName}`.replace(/'/g, "\\'");
+        const safeProductTitle = (r.productTitle || 'Item').replace(/'/g, "\\'");
 
         return `
             <tr data-variant-id="${r.variantId}">
@@ -1338,7 +1370,13 @@ function renderInventoryTable() {
                 <td data-label="Price">${formatCurrency(parseFloat(r.price) || 0)}</td>
                 <td data-label="Stock"><input type="number" class="inventory-stock-input" value="${r.stock}" min="0" onchange="handleInventoryStockInlineEdit(${r.variantId}, ${r.productId}, this)"></td>
                 <td data-label="Status"><span class="inventory-status-pill ${statusInfo.className}">${statusInfo.label}</span></td>
-                <td data-label="History"><button type="button" class="inventory-history-btn" onclick="openStockHistoryModal(${r.variantId}, '${safeLabel}')" title="View history"><i class="fas fa-clock-rotate-left"></i></button></td>
+                <td data-label="Actions" style="text-align:center;">
+                    <div class="inventory-actions-group">
+                        <button type="button" class="inventory-edit-btn" onclick="openAdminFormModalForEditing(event, ${r.productId})" title="Edit Product Details"><i class="fas fa-pen"></i></button>
+                        <button type="button" class="inventory-history-btn" onclick="openStockHistoryModal(${r.variantId}, '${safeLabel}')" title="View Stock History"><i class="fas fa-clock-rotate-left"></i></button>
+                        <button type="button" class="inventory-delete-btn" onclick="executeAdminItemDeletionPipeline(event, ${r.productId}, '${safeProductTitle}')" title="Delete Product"><i class="fas fa-trash-alt"></i></button>
+                    </div>
+                </td>
             </tr>
         `;
     }).join('');
@@ -2277,21 +2315,27 @@ async function updateShippingStatus(paymentId, btn) {
 async function executeAdminItemDeletionPipeline(event, productId, productTitle) {
     if (event) event.stopPropagation();
     
-    const userFinalConfirmation = confirm(`⚠️ DANGER ZONE: Are you entirely sure you want to permanently delete "${productTitle}" (ID: #${productId}) from Supabase?\n\nThis action cannot be undone.`);
+    const userFinalConfirmation = confirm(`⚠️ DANGER ZONE: Are you entirely sure you want to permanently delete "${productTitle}" (ID: #${productId}) and all its variants from Supabase?\n\nThis action cannot be undone.`);
     if (!userFinalConfirmation) return;
 
     const sbUrl = ANGEL_STORE_CONFIG.DATABASE.SUPABASE_URL;
     const sbKey = ANGEL_STORE_CONFIG.DATABASE.SUPABASE_ANON_KEY;
-    const cleanPurgeTargetUrl = `${sbUrl}/rest/v1/products?id=eq.${productId}`;
+    const authHeaders = {
+        'apikey': sbKey,
+        'Authorization': `Bearer ${getCurrentAdminAccessToken()}`,
+        'Content-Type': 'application/json'
+    };
 
     try {
-        const networkResponse = await fetch(cleanPurgeTargetUrl, {
+        // Delete child variants first to avoid foreign-key constraint errors if cascade isn't enabled
+        await fetch(`${sbUrl}/rest/v1/product_variants?product_id=eq.${productId}`, {
             method: 'DELETE',
-            headers: {
-                'apikey': sbKey,
-                'Authorization': `Bearer ${getCurrentAdminAccessToken()}`,
-                'Content-Type': 'application/json'
-            }
+            headers: authHeaders
+        });
+
+        const networkResponse = await fetch(`${sbUrl}/rest/v1/products?id=eq.${productId}`, {
+            method: 'DELETE',
+            headers: authHeaders
         });
 
         if (!networkResponse.ok) throw new Error(`Supabase returned status code: ${networkResponse.status}`);
@@ -2299,6 +2343,8 @@ async function executeAdminItemDeletionPipeline(event, productId, productTitle) 
         alert(`✨ Successfully Deleted! "${productTitle}" has been cleanly scrubbed.`);
         if (MASTER_LIVE_INVENTORY_CACHE[productId]) delete MASTER_LIVE_INVENTORY_CACHE[productId];
         await loadProductDatabaseEngine();
+        if (typeof renderInventoryTable === 'function') renderInventoryTable();
+        if (typeof updateAdminDashboardKpiCards === 'function') await updateAdminDashboardKpiCards();
 
     } catch (error) {
         console.error("Critical Supabase row write/purge error:", error);
@@ -2679,12 +2725,28 @@ function appendNewVariantRowToAdminForm(existingData = null) {
         ? (existingData.color_hex || '#202c55') 
         : NEW_VARIANT_DEFAULT_COLOR_PALETTE[existingRowCount % NEW_VARIANT_DEFAULT_COLOR_PALETTE.length];
     const sku = existingData ? (existingData.sku || '') : '';
+    const origPrice = existingData && existingData.original_price ? existingData.original_price : '';
     const price = existingData ? (existingData.price || '') : '';
     const stock = existingData ? (existingData.stock || '0') : '0';
     const variantDatabaseId = existingData ? (existingData.id || '') : ''; 
+    let existingVarGallery = (existingData && Array.isArray(existingData.gallery_media) && existingData.gallery_media.length > 0)
+        ? existingData.gallery_media
+        : [];
+    if (existingVarGallery.length === 0 && existingData && existingData.image_url && existingData.image_url !== 'assets/placeholder.png') {
+        existingVarGallery = [{ type: 'image', url: existingData.image_url }];
+    }
+    const vUrl1 = existingVarGallery[0]?.url || '';
+    const vType1 = existingVarGallery[0]?.type || 'image';
+    const vUrl2 = existingVarGallery[1]?.url || '';
+    const vType2 = existingVarGallery[1]?.type || 'image';
+    const vUrl3 = existingVarGallery[2]?.url || '';
+    const vType3 = existingVarGallery[2]?.type || 'image';
 
     rowDiv.innerHTML = `
         <input type="hidden" class="v-db-id" value="${variantDatabaseId}">
+        <input type="hidden" class="v-url1" value="${vUrl1}" data-media-type="${vType1}">
+        <input type="hidden" class="v-url2" value="${vUrl2}" data-media-type="${vType2}">
+        <input type="hidden" class="v-url3" value="${vUrl3}" data-media-type="${vType3}">
         <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 12px;">
             <input type="color" class="v-hex" value="${colorHex}" style="width:28px; height:28px; border:none; border-radius:50%; cursor:pointer;">
             <span style="font-size:0.75rem; font-weight:700; color:var(--purple-primary); text-transform:uppercase;">Color Variant Option</span>
@@ -2703,10 +2765,14 @@ function appendNewVariantRowToAdminForm(existingData = null) {
                 <input type="text" class="v-sku" value="${sku}" placeholder="SKU-001" required style="width:100%; padding:8px; border:1px solid #e8e8ef; border-radius:4px; font-size:0.8rem; outline:none;">
             </div>
             <div>
-                <label style="font-size:0.65rem; font-weight:700; text-transform:uppercase; color:var(--purple-primary); display:block; margin-bottom:4px;">Price (₹)</label>
-                <input type="number" class="v-price" value="${price}" placeholder="4500" required style="width:100%; padding:8px; border:1px solid #e8e8ef; border-radius:4px; font-size:0.8rem; outline:none;">
+                <label style="font-size:0.65rem; font-weight:700; text-transform:uppercase; color:var(--purple-primary); display:block; margin-bottom:4px;">Actual Price / MRP (₹)</label>
+                <input type="number" class="v-orig-price" value="${origPrice}" placeholder="e.g. 5500" style="width:100%; padding:8px; border:1px solid #e8e8ef; border-radius:4px; font-size:0.8rem; outline:none;">
             </div>
             <div>
+                <label style="font-size:0.65rem; font-weight:700; text-transform:uppercase; color:var(--purple-primary); display:block; margin-bottom:4px;">Sale / Selling Price (₹)</label>
+                <input type="number" class="v-price" value="${price}" placeholder="e.g. 4500" required style="width:100%; padding:8px; border:1px solid #e8e8ef; border-radius:4px; font-size:0.8rem; outline:none;">
+            </div>
+            <div style="grid-column: 1 / -1;">
                 <label style="font-size:0.65rem; font-weight:700; text-transform:uppercase; color:var(--purple-primary); display:block; margin-bottom:4px;">Stock Qty</label>
                 <input type="number" class="v-stock" value="${stock}" placeholder="5" required style="width:100%; padding:8px; border:1px solid #e8e8ef; border-radius:4px; font-size:0.8rem; outline:none;">
             </div>
@@ -2730,8 +2796,8 @@ function appendNewVariantRowToAdminForm(existingData = null) {
                     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:2px;">
                         <span style="font-size:0.58rem; font-weight:700; color:#ff1493;">Highlight</span>
                         <div style="display:flex; gap:4px;">
-                            <label style="font-size:0.55rem; font-weight:700;"><input type="radio" name="v_slot3Type_${uniqueRowId}" value="image" checked> Img</label>
-                            <label style="font-size:0.55rem; font-weight:700;"><input type="radio" name="v_slot3Type_${uniqueRowId}" value="video"> Vid</label>
+                            <label style="font-size:0.55rem; font-weight:700;"><input type="radio" name="v_slot3Type_${uniqueRowId}" value="image" ${vType3 !== 'video' ? 'checked' : ''}> Img</label>
+                            <label style="font-size:0.55rem; font-weight:700;"><input type="radio" name="v_slot3Type_${uniqueRowId}" value="video" ${vType3 === 'video' ? 'checked' : ''}> Vid</label>
                         </div>
                     </div>
                     <input type="file" class="v-slot3" accept="image/*,video/mp4,video/mov,video/webm" style="font-size:0.68rem; width:100%;">
@@ -2783,9 +2849,18 @@ function runAdminOnlyPageSetup() {
                 uploadMediaSlotToSupabase(slot3El, isSlot3Video ? 'video' : 'image')
             ]);
 
+            const existingUrl1 = document.getElementById('formMediaUrl1')?.value?.trim();
+            const existingUrl2 = document.getElementById('formMediaUrl2')?.value?.trim();
+            const existingUrl3 = document.getElementById('formMediaUrl3')?.value?.trim();
+
             if (res1) galleryMediaPayload.push(res1);
+            else if (existingUrl1) galleryMediaPayload.push({ type: 'image', url: existingUrl1 });
+
             if (res2) galleryMediaPayload.push(res2);
+            else if (existingUrl2) galleryMediaPayload.push({ type: 'image', url: existingUrl2 });
+
             if (slot3Res) galleryMediaPayload.push(slot3Res);
+            else if (existingUrl3) galleryMediaPayload.push({ type: isSlot3Video ? 'video' : 'image', url: existingUrl3 });
 
             const customHeaders = {
                 'apikey': sbKey,
@@ -2800,10 +2875,14 @@ function runAdminOnlyPageSetup() {
                 const assignedProductId = isEditOperationMode ? parseInt(editingTargetRowId) : parseInt(document.getElementById('formProductId').value);
 
                 const variantRows = document.querySelectorAll('.admin-variant-input-row');
+                const rawSingleOrigPrice = document.getElementById('formProductOriginalPrice')?.value?.trim();
+                let baseOriginalPrice = rawSingleOrigPrice ? (parseFloat(rawSingleOrigPrice) || null) : null;
                 let baseCatalogPrice = parseFloat(document.getElementById('formProductPrice').value) || 0;
                 let baseCatalogStock = parseInt(document.getElementById('formProductStock').value) || 0;
 
                 if (variantRows.length > 0) {
+                    const firstVarOrigRaw = variantRows[0].querySelector('.v-orig-price')?.value?.trim();
+                    baseOriginalPrice = firstVarOrigRaw ? (parseFloat(firstVarOrigRaw) || null) : null;
                     baseCatalogPrice = parseFloat(variantRows[0].querySelector('.v-price').value) || baseCatalogPrice;
                     baseCatalogStock = parseInt(variantRows[0].querySelector('.v-stock').value) || baseCatalogStock;
                 }
@@ -2814,6 +2893,7 @@ function runAdminOnlyPageSetup() {
                     id: assignedProductId,
                     title: document.getElementById('formProductTitle').value.trim(),
                     category: document.getElementById('formProductCategory').value,
+                    original_price: baseOriginalPrice,
                     badge: baseCatalogStock <= 0 ? "Sold Out" : document.getElementById('formProductBadge').value.trim(),
                     status: computedStatusFlag,
                     description: document.getElementById('formProductDesc').value.trim(),
@@ -2864,20 +2944,33 @@ function runAdminOnlyPageSetup() {
                             uploadMediaSlotToSupabase(vSlot3, isVSlot3Video ? 'video' : 'image')
                         ]);
 
+                        const existingVUrl1 = row.querySelector('.v-url1')?.value?.trim();
+                        const existingVUrl2 = row.querySelector('.v-url2')?.value?.trim();
+                        const existingVUrl3 = row.querySelector('.v-url3')?.value?.trim();
+
                         const variantGallery = [];
                         if (vRes1) variantGallery.push(vRes1);
+                        else if (existingVUrl1) variantGallery.push({ type: 'image', url: existingVUrl1 });
+
                         if (vRes2) variantGallery.push(vRes2);
+                        else if (existingVUrl2) variantGallery.push({ type: 'image', url: existingVUrl2 });
+
                         if (vRes3) variantGallery.push(vRes3);
+                        else if (existingVUrl3) variantGallery.push({ type: isVSlot3Video ? 'video' : 'image', url: existingVUrl3 });
 
                         // Fallback to top-level gallery if no variant media was uploaded
                         const finalVariantGallery = variantGallery.length > 0 ? variantGallery : galleryMediaPayload;
                         const coverImgUrl = finalVariantGallery.find(m => m.type === 'image')?.url || 'assets/placeholder.png';
+
+                        const vOrigRaw = row.querySelector('.v-orig-price')?.value?.trim();
+                        const vOrigPrice = vOrigRaw ? (parseFloat(vOrigRaw) || null) : null;
 
                         variationsBatchPayloadArray.push({
                             product_id: assignedProductId,
                             color_name: row.querySelector('.v-name').value.trim(),
                             color_hex: row.querySelector('.v-hex').value,
                             sku: row.querySelector('.v-sku').value.trim().toUpperCase(),
+                            original_price: vOrigPrice,
                             price: parseFloat(row.querySelector('.v-price').value) || 0,
                             stock: parseInt(row.querySelector('.v-stock').value) || 0,
                             image_url: coverImgUrl,
@@ -2894,6 +2987,7 @@ function runAdminOnlyPageSetup() {
                         color_name: 'Standard',
                         color_hex: '#202c55',
                         sku: `SKU-${assignedProductId}-STD`,
+                        original_price: baseOriginalPrice,
                         price: baseCatalogPrice,
                         stock: baseCatalogStock,
                         image_url: coverImgUrl,
@@ -2917,6 +3011,8 @@ function runAdminOnlyPageSetup() {
                 alert(`✨ Database sync complete for item #${assignedProductId}`);
                 closeAdminFormVaultModal();
                 await loadProductDatabaseEngine();
+                if (typeof renderInventoryTable === 'function') renderInventoryTable();
+                if (typeof updateAdminDashboardKpiCards === 'function') await updateAdminDashboardKpiCards();
 
             } catch (error) {
                 console.error("Write error:", error);
@@ -3033,4 +3129,173 @@ function renderQuickViewGallery(product) {
 
         thumbTrack.appendChild(thumb);
     });
+}
+
+// =========================================================================
+// ANNOUNCEMENT RIBBON MARQUEE MODULE (admin side)
+// Stored as a JSON array under SiteSettings['announcement_ribbon_items']
+// =========================================================================
+
+const DEFAULT_ANNOUNCEMENT_RIBBON_ITEMS = [
+    "Exquisite Artisan Collection",
+    "Complimentary Gift On Orders Over ₹1,000",
+    "Free Shipping Pan-India Over ₹1,000",
+    "Use Code ANGEL10 For 10% Off Your First Order",
+    "Bespoke Concierge WhatsApp Support"
+];
+
+function getAnnouncementRibbonItemsList() {
+    const raw = siteSettingsRegistryCache.announcement_ribbon_items;
+    if (!raw) return [...DEFAULT_ANNOUNCEMENT_RIBBON_ITEMS];
+    try {
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed : [...DEFAULT_ANNOUNCEMENT_RIBBON_ITEMS];
+    } catch (e) {
+        return [...DEFAULT_ANNOUNCEMENT_RIBBON_ITEMS];
+    }
+}
+
+async function saveAnnouncementRibbonItemsList(itemsArray) {
+    const sbUrl = ANGEL_STORE_CONFIG.DATABASE.SUPABASE_URL;
+    const sbKey = ANGEL_STORE_CONFIG.DATABASE.SUPABASE_ANON_KEY;
+    const serialized = JSON.stringify(itemsArray);
+
+    const response = await fetch(`${sbUrl}/rest/v1/SiteSettings`, {
+        method: 'POST',
+        headers: {
+            'apikey': sbKey,
+            'Authorization': `Bearer ${getCurrentAdminAccessToken()}`,
+            'Content-Type': 'application/json',
+            'Prefer': 'resolution=merge-duplicates,return=minimal'
+        },
+        body: JSON.stringify({ key: 'announcement_ribbon_items', value: serialized })
+    });
+
+    if (!response.ok) throw new Error("Supabase rejected the ribbon update.");
+    siteSettingsRegistryCache.announcement_ribbon_items = serialized;
+}
+
+function renderAdminRibbonList() {
+    const container = document.getElementById('adminRibbonListContainer');
+    if (!container) return;
+
+    const items = getAnnouncementRibbonItemsList();
+    if (items.length === 0) {
+        container.innerHTML = `<p style="text-align:center; font-size:0.8rem; color:#aaa; margin:20px 0;">No ribbon messages active. Add one on the right to display the ribbon.</p>`;
+        return;
+    }
+
+    const escapeHtml = str => String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+    container.innerHTML = items.map((text, idx) => `
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; background:#ffffff; border:1px solid #e8e8ef; border-radius:6px; padding:10px 12px; margin-bottom:8px;">
+            <div style="display:flex; align-items:center; gap:8px; min-width:0; flex:1;">
+                <span style="color:#cca43b; font-size:0.75rem; flex-shrink:0;">✦</span>
+                <span style="font-size:0.8rem; font-weight:600; color:var(--purple-primary); word-break:break-word;">${escapeHtml(text)}</span>
+            </div>
+            <div style="display:flex; align-items:center; gap:4px; flex-shrink:0;">
+                <button type="button" onclick="moveAnnouncementRibbonItem(${idx}, -1)" ${idx === 0 ? 'disabled' : ''} style="background:transparent; border:1px solid #e8e8ef; border-radius:4px; width:26px; height:26px; color:#6e6d7a; cursor:${idx === 0 ? 'not-allowed' : 'pointer'}; opacity:${idx === 0 ? '0.35' : '1'};" title="Move Up">
+                    <i class="fas fa-arrow-up" style="font-size:0.65rem;"></i>
+                </button>
+                <button type="button" onclick="moveAnnouncementRibbonItem(${idx}, 1)" ${idx === items.length - 1 ? 'disabled' : ''} style="background:transparent; border:1px solid #e8e8ef; border-radius:4px; width:26px; height:26px; color:#6e6d7a; cursor:${idx === items.length - 1 ? 'not-allowed' : 'pointer'}; opacity:${idx === items.length - 1 ? '0.35' : '1'};" title="Move Down">
+                    <i class="fas fa-arrow-down" style="font-size:0.65rem;"></i>
+                </button>
+                <button type="button" onclick="editAnnouncementRibbonItem(${idx})" style="background:transparent; border:1px solid #e8e8ef; border-radius:4px; width:26px; height:26px; color:var(--purple-primary); cursor:pointer;" title="Edit Text">
+                    <i class="fas fa-pen" style="font-size:0.65rem;"></i>
+                </button>
+                <button type="button" onclick="deleteAnnouncementRibbonItem(${idx})" style="background:transparent; border:1px solid #f0c9cb; border-radius:4px; width:26px; height:26px; color:#d9383a; cursor:pointer;" title="Delete">
+                    <i class="fas fa-trash-alt" style="font-size:0.65rem;"></i>
+                </button>
+            </div>
+        </div>
+    `).join('');
+}
+
+async function handleAdminRibbonAddSubmit(event) {
+    event.preventDefault();
+    const inputEl = document.getElementById('newRibbonTextInput');
+    const submitBtn = document.getElementById('ribbonFormSubmitBtn');
+    const text = inputEl ? inputEl.value.trim() : '';
+    if (!text) return;
+
+    const originalText = submitBtn.innerText;
+    submitBtn.disabled = true;
+    submitBtn.innerText = 'Saving...';
+
+    try {
+        const items = getAnnouncementRibbonItemsList();
+        items.push(text);
+        await saveAnnouncementRibbonItemsList(items);
+        inputEl.value = '';
+        renderAdminRibbonList();
+    } catch (err) {
+        console.error(err);
+        alert("Could not save ribbon message. Make sure the SiteSettings table exists in Supabase.");
+    } finally {
+        submitBtn.disabled = false;
+        submitBtn.innerText = originalText;
+    }
+}
+
+async function editAnnouncementRibbonItem(index) {
+    const items = getAnnouncementRibbonItemsList();
+    if (index < 0 || index >= items.length) return;
+    const updated = prompt("Edit announcement text:", items[index]);
+    if (updated === null) return;
+    const trimmed = updated.trim();
+    if (!trimmed) return;
+
+    try {
+        items[index] = trimmed;
+        await saveAnnouncementRibbonItemsList(items);
+        renderAdminRibbonList();
+    } catch (err) {
+        console.error(err);
+        alert("Could not update ribbon message.");
+    }
+}
+
+async function moveAnnouncementRibbonItem(index, direction) {
+    const items = getAnnouncementRibbonItemsList();
+    const targetIdx = index + direction;
+    if (targetIdx < 0 || targetIdx >= items.length) return;
+
+    const temp = items[index];
+    items[index] = items[targetIdx];
+    items[targetIdx] = temp;
+
+    try {
+        await saveAnnouncementRibbonItemsList(items);
+        renderAdminRibbonList();
+    } catch (err) {
+        console.error(err);
+        alert("Could not reorder ribbon messages.");
+    }
+}
+
+async function deleteAnnouncementRibbonItem(index) {
+    const items = getAnnouncementRibbonItemsList();
+    if (index < 0 || index >= items.length) return;
+    if (!confirm(`Remove "${items[index]}" from the announcement ribbon?`)) return;
+
+    items.splice(index, 1);
+    try {
+        await saveAnnouncementRibbonItemsList(items);
+        renderAdminRibbonList();
+    } catch (err) {
+        console.error(err);
+        alert("Could not delete ribbon message.");
+    }
+}
+
+function openAdminRibbonConsoleOverlay(event) {
+    if (event) event.preventDefault();
+    const overlay = document.getElementById('adminRibbonConsoleOverlay');
+    if (overlay) overlay.style.display = 'flex';
+    renderAdminRibbonList();
+}
+
+function closeAdminRibbonConsoleOverlay() {
+    const overlay = document.getElementById('adminRibbonConsoleOverlay');
+    if (overlay) overlay.style.display = 'none';
 }

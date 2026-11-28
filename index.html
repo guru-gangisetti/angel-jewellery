@@ -12,7 +12,7 @@
     <link rel="stylesheet" href="style.css">
     <!-- Razorpay checkout.js is no longer loaded here — it's fetched on demand right before checkout opens (see loadRazorpaySDK() in script.js). This removes a render-blocking third-party script from every page load. -->
 </head>
-<body>
+<body style="display: none;">
 
     <div id="preloader"><div class="spinner"></div></div>
 
@@ -58,7 +58,7 @@
         <div class="ribbon-ticker-track" style="display: flex; white-space: nowrap; width: max-content; align-items: center;">
             
             <!-- Core Track String Loop 1 -->
-            <div class="ticker-content-string" style="display: flex; align-items: center; gap: 50px; padding-right: 50px; color: rgba(255, 255, 255, 0.95); font-size: 0.68rem; font-weight: 500; letter-spacing: 1.5px; text-transform: uppercase;">
+            <div id="ribbonTickerLoop1" class="ticker-content-string" style="display: flex; align-items: center; gap: 50px; padding-right: 50px; color: rgba(255, 255, 255, 0.95); font-size: 0.68rem; font-weight: 500; letter-spacing: 1.5px; text-transform: uppercase;">
                 <span class="ribbon-text-node">Exquisite Artisan Collection</span>
                 <span class="ribbon-divider-dot" style="color: #cca43b;">✦</span>
                 <span class="ribbon-text-node">Complimentary Gift On Orders Over ₹1,000</span>
@@ -72,7 +72,7 @@
             </div>
 
             <!-- Identical Screen-Reader Backup Loop 2 for Seamless Endless Transition -->
-            <div class="ticker-content-string" style="display: flex; align-items: center; gap: 50px; padding-right: 50px; color: rgba(255, 255, 255, 0.95); font-size: 0.68rem; font-weight: 500; letter-spacing: 1.5px; text-transform: uppercase;" aria-hidden="true">
+            <div id="ribbonTickerLoop2" class="ticker-content-string" style="display: flex; align-items: center; gap: 50px; padding-right: 50px; color: rgba(255, 255, 255, 0.95); font-size: 0.68rem; font-weight: 500; letter-spacing: 1.5px; text-transform: uppercase;" aria-hidden="true">
                 <span class="ribbon-text-node">Exquisite Artisan Collection</span>
                 <span class="ribbon-divider-dot" style="color: #cca43b;">✦</span>
                 <span class="ribbon-text-node">Complimentary Gift On Orders Over ₹1,000</span>

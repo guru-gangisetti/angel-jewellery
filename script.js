@@ -289,6 +289,8 @@ async function loadProductDatabaseEngine() {
             
             // Fallbacks if parent fields are null
             const verifiedPrice = defaultVariant ? parseFloat(defaultVariant.price) : (parseFloat(item.price) || 0);
+            const rawOrig = (defaultVariant && defaultVariant.original_price) ? defaultVariant.original_price : item.original_price;
+            const verifiedOriginalPrice = rawOrig ? (parseFloat(rawOrig) || null) : null;
             const verifiedImage = defaultVariant ? (defaultVariant.image_url || defaultVariant.image) : (item.image || 'assets/placeholder.png');
             
             const liveStockLevel = defaultVariant ? parseInt(defaultVariant.stock) : (parseInt(item.stock) ?? 0);
@@ -309,6 +311,7 @@ async function loadProductDatabaseEngine() {
                 id: parsedUniqueId,
                 title: item.title,
                 price: verifiedPrice, // Safely assigned to show the variant price on grid cards!
+                originalPrice: verifiedOriginalPrice,
                 category: item.category || 'Luxury Collection',
                 image: verifiedImage, // Safely assigned to show the variant image on grid cards!
                 badge: updatedStatus === "sold" ? "Sold Out" : safeBadgeText,
@@ -346,6 +349,30 @@ async function loadProductDatabaseEngine() {
 function formatCurrency(amount) {
     return '₹' + amount.toLocaleString('en-IN');
 }
+
+function buildCardPriceRowHTML(sellingPrice, actualPrice, priceElementId = '') {
+    const sell = typeof sellingPrice === 'number' ? sellingPrice : parseFloat(sellingPrice) || 0;
+    const orig = typeof actualPrice === 'number' ? actualPrice : parseFloat(actualPrice) || 0;
+    const idAttr = priceElementId ? `id="${priceElementId}"` : '';
+
+    if (sell <= 0) {
+        return `<div class="angel-card-price-row"><span ${idAttr} class="angel-card-price">Price on Request</span></div>`;
+    }
+
+    if (orig > sell) {
+        const discountPct = Math.round(((orig - sell) / orig) * 100);
+        return `
+            <div class="angel-card-price-row">
+                <span ${idAttr} class="angel-card-price">${formatCurrency(sell)}</span>
+                <span class="angel-card-price-was">${formatCurrency(orig)}</span>
+                ${discountPct > 0 ? `<span class="angel-card-discount-pill">${discountPct}% OFF</span>` : ''}
+            </div>
+        `;
+    }
+
+    return `<div class="angel-card-price-row"><span ${idAttr} class="angel-card-price">${formatCurrency(sell)}</span></div>`;
+}
+
 
 // =========================================================================
 // ANGEL JEWELLERY — HARMONIZED INDESTRUCTIBLE SEARCH & FILTER ENGINE
@@ -410,10 +437,7 @@ setInterval(() => {
 }, 1000);
 
 
-document.addEventListener('DOMContentLoaded', () => {
-    updateSaleCountdown();
-    updateFlashVaultCountdown();
-});
+
 
 // =========================================================================
 // ANGEL JEWELLERY — FIRST-TIME VISITOR WELCOME DISCOUNT
@@ -614,7 +638,7 @@ function copyWelcomeDiscountCode() {
 }
 
 
-document.addEventListener('DOMContentLoaded', maybeShowWelcomeDiscountPopup);
+
 
 // =========================================================================
 // ANGEL JEWELLERY — INVENTORY DASHBOARD
@@ -797,8 +821,8 @@ function filterCatalog(passedSearchQuery) {
                             
                             <span id="catalog-card-stockflag-${product.id}" class="angel-card-stock-flag ${isHealthyStock ? 'angel-card-stock-flag--available' : ''}" style="${(isLowStock || isHealthyStock) ? '' : 'display:none;'}">${isLowStock ? `<i class="fas fa-fire"></i> Only ${liveStockCount} left` : `<i class="fas fa-check-circle"></i> ${liveStockCount} in stock`}</span>
 
-                            <div class="angel-card-price-row">
-                                <span id="catalog-card-price-${product.id}" class="angel-card-price">${displayPrice}</span>
+                            <div id="catalog-card-price-row-${product.id}">
+                                ${buildCardPriceRowHTML(rawPriceValue, product.originalPrice, `catalog-card-price-${product.id}`)}
                             </div>
                             
                             <button class="angel-card-cta ${isSoldOut ? 'is-sold-out' : ''}" 
@@ -895,11 +919,8 @@ function renderVaultSaleSection() {
         // Admin controls markup safely generated matching your authentication state variables
 
         const currentPriceValue = typeof product.price === 'number' ? product.price : parseFloat(product.price) || 0;
-        const fallbackOldPrice = product.originalPrice || product.original_price || product.oldPrice;
-        
-        const originalPriceValue = fallbackOldPrice 
-            ? (typeof fallbackOldPrice === 'number' ? fallbackOldPrice : parseFloat(fallbackOldPrice) || currentPriceValue)
-            : Math.ceil(currentPriceValue * 1.25);
+        const rawOrigPrice = product.originalPrice || product.original_price || product.oldPrice;
+        const originalPriceValue = rawOrigPrice ? (parseFloat(rawOrigPrice) || 0) : 0;
 
         const discountPercent = originalPriceValue > currentPriceValue 
             ? Math.round(((originalPriceValue - currentPriceValue) / originalPriceValue) * 100) 
@@ -913,13 +934,7 @@ function renderVaultSaleSection() {
             ? `<span class="angel-card-stock-flag"><i class="fas fa-fire"></i> Only ${liveStockCount} left</span>` 
             : (isHealthyStock ? `<span class="angel-card-stock-flag angel-card-stock-flag--available"><i class="fas fa-check-circle"></i> ${liveStockCount} in stock</span>` : '');
 
-        const pricingLayoutHTML = `
-            <div class="angel-card-price-row">
-                <span class="angel-card-price">${formatCurrency(currentPriceValue)}</span>
-                <span class="angel-card-price-was">${formatCurrency(originalPriceValue)}</span>
-                ${discountPercent > 0 ? `<span class="angel-card-discount-pill">${discountPercent}% OFF</span>` : ''}
-            </div>
-        `;
+        const pricingLayoutHTML = buildCardPriceRowHTML(currentPriceValue, originalPriceValue);
 
         const safeTitleString = (product.title || '').replace(/'/g, "\\'");
 
@@ -1113,7 +1128,7 @@ function renderNewArrivalsSection() {
                 <h3 class="angel-card-title">${product.title}</h3>
                             ${buildProductRatingRowHTML(product.id)}
                 ${stockFlagHTML}
-                <div class="angel-card-price-row"><span class="angel-card-price">${formatCurrency(currentPriceValue)}</span></div>
+                ${buildCardPriceRowHTML(currentPriceValue, product.originalPrice)}
                 <button class="angel-card-cta" 
                         onclick="event.stopPropagation(); handleCatalogCardAddToCart(${product.id}, '${safeTitleString}');">
                     <i class="fas fa-shopping-cart" style="font-size: 0.7rem;"></i> 
@@ -1215,7 +1230,7 @@ function renderRecentlyViewedSection() {
                 <h3 class="angel-card-title">${product.title}</h3>
                             ${buildProductRatingRowHTML(product.id)}
                 ${stockFlagHTML}
-                <div class="angel-card-price-row"><span class="angel-card-price">${formatCurrency(currentPriceValue)}</span></div>
+                ${buildCardPriceRowHTML(currentPriceValue, product.originalPrice)}
                 <button class="angel-card-cta ${isSoldOut ? 'is-sold-out' : ''}" 
                         onclick="event.stopPropagation(); if(!${isSoldOut}) { handleCatalogCardAddToCart(${product.id}, '${safeTitleString}'); }"
                         ${isSoldOut ? 'disabled' : ''}>
@@ -2161,7 +2176,11 @@ function openQuickViewShield(id) {
                 });
 
                 // Update price and stock scarcity badge
-                if (matchedVariant.price) document.getElementById('qvPrice').innerText = formatCurrency(matchedVariant.price);
+                if (matchedVariant.price) {
+                    const qvOrig = parseFloat(matchedVariant.original_price || product.originalPrice) || 0;
+                    const qvSell = parseFloat(matchedVariant.price) || 0;
+                    document.getElementById('qvPrice').innerHTML = buildCardPriceRowHTML(qvSell, qvOrig);
+                }
                 
                 const variantStock = matchedVariant.stock !== undefined ? matchedVariant.stock : (matchedVariant.stock_level || 0);
                 updateTopRightScarcityBadge(variantStock);
@@ -2180,7 +2199,9 @@ function openQuickViewShield(id) {
     // document.getElementById('qvImage').src = (window.activeVariantSelection && (window.activeVariantSelection.image_url || window.activeVariantSelection.imageUrl)) ? (window.activeVariantSelection.image_url || window.activeVariantSelection.imageUrl) : product.image; 
     document.getElementById('qvTitle').innerText = product.title; 
     document.getElementById('qvCategory').innerText = String(product.category || '').toUpperCase(); 
-    document.getElementById('qvPrice').innerText = formatCurrency(window.activeVariantSelection ? window.activeVariantSelection.price : product.price); 
+    const initSellPrice = parseFloat(window.activeVariantSelection ? window.activeVariantSelection.price : product.price) || 0;
+    const initOrigPrice = parseFloat((window.activeVariantSelection && window.activeVariantSelection.original_price) ? window.activeVariantSelection.original_price : product.originalPrice) || 0;
+    document.getElementById('qvPrice').innerHTML = buildCardPriceRowHTML(initSellPrice, initOrigPrice); 
 
     const descContainer = document.getElementById('qvDescription'); 
     if (descContainer) {
@@ -2439,7 +2460,7 @@ window.addEventListener('DOMContentLoaded', () => {
             shoppingCart = [];
         }
     }
-    const storedWishlistPayload = localStorage.getItem('wishlistMemory');
+    const storedWishlistPayload = localStorage.getItem('angel_wishlist_cache');
     if (storedWishlistPayload) {
         try {
             wishlistMemory = JSON.parse(storedWishlistPayload);
@@ -2452,8 +2473,7 @@ window.addEventListener('DOMContentLoaded', () => {
             wishlistMemory = [];
         }
     }
-    initializeLuxuryBannerCarousel();
-    setTimeout(renderFlashVaultShowroom, 800);
+
     applyStrictIndianPhoneValidationRules('invClientPhone');
     applyStrictIndianPhoneValidationRules('trackingPhoneInput');
     
@@ -2794,17 +2814,20 @@ function openInvoiceScreen() {
     }
     let netTotalBeforeShipping = grandSubtotal - discountAmount;
 
-    // ➔ THE UPGRADE: FETCH CONFIG LOGISTICS PARAMETERS DYNAMICALLY (admin-configurable, with safe fallback)
+    // ➔ FETCH CONFIG LOGISTICS PARAMETERS & PRESERVE VERIFIED PIN-CODE SHIPPING FEE
     const shippingConfig = getShippingConfig();
     const SHIPPING_THRESHOLD_LIMIT = shippingConfig.threshold;
     const FLAT_SHIPPING_CHARGE_RATE = shippingConfig.fee;
 
     let shippingChargeAmount = 0;
     if (netTotalBeforeShipping > 0 && netTotalBeforeShipping < SHIPPING_THRESHOLD_LIMIT) {
-        shippingChargeAmount = FLAT_SHIPPING_CHARGE_RATE;
+        shippingChargeAmount = (userShippingZipCodeVerified && currentCalculatedShippingFeeValue > 0)
+            ? currentCalculatedShippingFeeValue
+            : FLAT_SHIPPING_CHARGE_RATE;
     } else {
         shippingChargeAmount = 0;
     }
+    window.lockedCheckoutShippingFee = shippingChargeAmount;
 
     let finalPayableTotal = netTotalBeforeShipping + shippingChargeAmount;
     globalPayableAmountInPaise = finalPayableTotal * 100;
@@ -2979,7 +3002,7 @@ function executePostPaidWhatsAppDispatch(paymentId, name, phone, address) {
     confItemsManifest.innerHTML = shoppingCart.map(item => `
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; font-size:0.9rem; border-bottom:1px dashed #e8e8ef; padding-bottom:6px;">
             <span style="color:var(--text-dark-primary); font-weight:500;">${item.title} <small style="color:var(--text-muted); font-weight:600;">x${item.quantity}</small></span>
-            <span style="font-weight:600; color:var(--purple-primary);">${formatCurrency(item.price * item.quantity)}</span>
+            <span style="font-weight:600; color:var(--purple-primary);">${formatCurrency(getEffectiveLineUnitPrice(item) * item.quantity)}</span>
         </div>
     `).join('');
 
@@ -2990,7 +3013,7 @@ function executePostPaidWhatsAppDispatch(paymentId, name, phone, address) {
     messageText += `👤 *Client:* ${name} (${phone})\n`;
     
     shoppingCart.forEach((item, index) => {
-        const rowCost = item.price * item.quantity;
+        const rowCost = getEffectiveLineUnitPrice(item) * item.quantity;
         subtotalValue += rowCost;
         messageText += `${index + 1}. *${item.title}* [x${item.quantity}] — ${formatCurrency(rowCost)}\n`;
     });
@@ -2999,11 +3022,19 @@ function executePostPaidWhatsAppDispatch(paymentId, name, phone, address) {
     if (activeDiscount.code) {
         if (activeDiscount.type === "percentage") discountAmt = (subtotalValue * activeDiscount.value) / 100;
         else if (activeDiscount.type === "flat") discountAmt = activeDiscount.value;
+        if (discountAmt > subtotalValue) discountAmt = subtotalValue;
     }
-    const finalTotalCost = subtotalValue - discountAmt;
+    const netAfterDiscount = subtotalValue - discountAmt;
+    const appliedShippingFee = (typeof window.lockedCheckoutShippingFee === 'number')
+        ? window.lockedCheckoutShippingFee
+        : (netAfterDiscount > 0 && netAfterDiscount < getShippingConfig().threshold ? getShippingConfig().fee : 0);
+    const finalTotalCost = netAfterDiscount + appliedShippingFee;
     
     document.getElementById('confFinalTotal').innerText = formatCurrency(finalTotalCost);
 
+    if (appliedShippingFee > 0) {
+        messageText += `🚚 *Shipping Fee:* ${formatCurrency(appliedShippingFee)}\n`;
+    }
     messageText += `\n💰 *Total Paid:* ${formatCurrency(finalTotalCost)}\n`;
     messageText += `📍 *Delivery Address:* \n${address}\n\n`;
     messageText += `💬 _Payment token validated. Please share to generate courier delivery slip profiles._`;
@@ -3519,9 +3550,7 @@ function updateCarouselRenderPosition() {
 }
 
 
-document.addEventListener("DOMContentLoaded", () => {
-    initializeLuxuryBannerCarousel();
-});
+
 
 // =========================================================================
 // ANGEL JEWELLERY — THREE-TAB RESPONSIVE ADMINISTRATIVE CONSOLE LAYOUT
@@ -3825,7 +3854,7 @@ async function synchronizeLiveStorefrontInventory() {
 
     try {
         // ➔ THE CORRECTION: URL updated to 'products' (lowercase) and performs a clean relational join request
-        const queryUrl = `${sbUrl}/rest/v1/products?select=id,status,product_variants(id,sku,color_name,color_hex,price,stock,image_url,status)`;
+        const queryUrl = `${sbUrl}/rest/v1/products?select=id,status,original_price,product_variants(id,sku,color_name,color_hex,original_price,price,stock,image_url,status)`;
 
         const response = await fetch(queryUrl, {
             method: 'GET',
@@ -3942,9 +3971,7 @@ async function executeSupabaseInventoryDeduction(cartItemsArray) {
 }
 
 
-document.addEventListener("DOMContentLoaded", () => {
-    synchronizeLiveStorefrontInventory();
-});
+
 
 // 3. DELETE CHANNEL: Instant Row Purging via the Trash can icon
 
@@ -4237,9 +4264,7 @@ function resetFeedbackFormStarsHighlight() {
 
 // E. LINK INTO DOM CONTENT BOOT STRAPS FOR REAL-TIME LOAD INITIALIZATION
 
-document.addEventListener("DOMContentLoaded", () => {
-    loadLiveCustomerFeedbackShowroom();
-});
+
 
 // =========================================================================
 // ANGEL JEWELLERY — STABLE STORE POLICY REGISTRY DATA OVERLAYS
@@ -4650,7 +4675,7 @@ function buildBodyPartCarouselCardHTML(product) {
                 <p class="angel-card-eyebrow">${product.category || 'Luxury Masterpiece'}</p>
                 <h3 class="angel-card-title">${product.title}</h3>
                 ${buildProductRatingRowHTML(product.id)}
-                <div class="angel-card-price-row"><span class="angel-card-price">${formatCurrency(currentPriceValue)}</span></div>
+                ${buildCardPriceRowHTML(currentPriceValue, product.originalPrice)}
                 <button class="angel-card-cta ${isSoldOut ? 'is-sold-out' : ''}"
                         onclick="event.stopPropagation(); if(!${isSoldOut}) { handleCatalogCardAddToCart(${product.id}, '${safeTitleString}'); }"
                         ${isSoldOut ? 'disabled' : ''}>
@@ -4956,7 +4981,7 @@ function evaluateShippingEligibilityState(currentCartSubtotalAmount) {
     const shippingBlock = document.getElementById('checkoutShippingCalcBlock');
     if (!shippingBlock) return;
 
-    if (currentCartSubtotalAmount > 0 && currentCartSubtotalAmount < 1000) {
+    if (currentCartSubtotalAmount > 0 && currentCartSubtotalAmount < getShippingConfig().threshold) {
         shippingBlock.style.display = "block";
     } else {
         shippingBlock.style.display = "none";
@@ -5071,10 +5096,16 @@ function handleCatalogCardDotClick(event, productId, variantId, variantIdx) {
         preloader.src = newImageUrl;
     }
 
-    // 3. Swap the pricing string text
-    const priceEl = document.getElementById(`catalog-card-price-${productId}`);
-    if (priceEl && matchedVariant.price) {
-        priceEl.innerText = formatCurrency(parseFloat(matchedVariant.price));
+    // 3. Swap the pricing row (Actual Price + Sale Price + % OFF)
+    const priceRowEl = document.getElementById(`catalog-card-price-row-${productId}`);
+    if (priceRowEl && matchedVariant.price) {
+        const vOrig = matchedVariant.original_price || product.originalPrice || 0;
+        priceRowEl.innerHTML = buildCardPriceRowHTML(parseFloat(matchedVariant.price), parseFloat(vOrig) || 0, `catalog-card-price-${productId}`);
+    } else {
+        const priceEl = document.getElementById(`catalog-card-price-${productId}`);
+        if (priceEl && matchedVariant.price) {
+            priceEl.innerText = formatCurrency(parseFloat(matchedVariant.price));
+        }
     }
 
     // ➔ THE NEW EXTENSION: Dynamically swap the heart icon fill depending on this specific color's status
@@ -5237,12 +5268,7 @@ function switchCatalogLayout(layoutType) {
 
 // 5. Automatically apply the saved layout on page load
 
-document.addEventListener('DOMContentLoaded', () => {
-    const savedLayout = localStorage.getItem('angelJewelleryLayoutPref');
-    if (savedLayout) {
-        switchCatalogLayout(savedLayout);
-    }
-});
+
 
 // =========================================================================
 // ANGEL JEWELLERY — LIVE HERO CAROUSEL LOADER FOR STOREFRONT
@@ -5672,7 +5698,15 @@ function hideSocialProofToast(toastEl) {
 }
 
 document.addEventListener("DOMContentLoaded", async () => {
-    // 1. Fetch live carousel slides from Supabase table
+    // 0. Initialize saved layout preference, countdown timers & welcome spin-wheel check
+    const savedLayout = localStorage.getItem('angelJewelleryLayoutPref');
+    if (savedLayout) switchCatalogLayout(savedLayout);
+    updateSaleCountdown();
+    updateFlashVaultCountdown();
+    maybeShowWelcomeDiscountPopup();
+
+    // 1. Fetch live carousel slides & customer testimonials in parallel
+    loadLiveCustomerFeedbackShowroom();
     await loadLiveCarouselDatabaseEngine();
 
     // 2. Kick off the social-proof activity toast (independent of catalog load)
@@ -5687,7 +5721,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     ]);
     loadLiveCouponDatabaseEngine();
 
-    // Apply maintenance mode banner & locks based on Supabase settings
+    // Apply dynamic announcement ribbon items & maintenance mode banner from Supabase settings
+   renderDynamicAnnouncementRibbon();
    applyMaintenanceModeState();
 
     // Ratings may have resolved after the catalog's own initial render —
@@ -5731,4 +5766,37 @@ function applyMaintenanceModeState() {
         if (banner) banner.remove();
         document.body.classList.remove('maintenance-mode-active');
     }
+}
+
+function renderDynamicAnnouncementRibbon() {
+    const loop1 = document.getElementById('ribbonTickerLoop1');
+    const loop2 = document.getElementById('ribbonTickerLoop2');
+    const wrapper = document.querySelector('.luxury-announcement-ribbon-wrapper');
+    if (!loop1 || !loop2) return;
+
+    const rawSetting = SITE_SETTINGS_CACHE && SITE_SETTINGS_CACHE['announcement_ribbon_items'];
+    if (!rawSetting) return; // Keep HTML defaults if admin hasn't saved custom items yet
+
+    let items = [];
+    try {
+        items = JSON.parse(rawSetting);
+    } catch (e) {
+        console.warn("Could not parse announcement_ribbon_items:", e);
+        return;
+    }
+
+    if (!Array.isArray(items) || items.length === 0) {
+        if (wrapper) wrapper.style.display = 'none';
+        return;
+    }
+
+    if (wrapper) wrapper.style.display = 'flex';
+    const escapeHtml = str => String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const markup = items.map(text => `
+        <span class="ribbon-text-node">${escapeHtml(text)}</span>
+        <span class="ribbon-divider-dot" style="color: #cca43b;">✦</span>
+    `).join('');
+
+    loop1.innerHTML = markup;
+    loop2.innerHTML = markup;
 }

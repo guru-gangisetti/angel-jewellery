@@ -188,6 +188,12 @@
             padding: 20px; box-sizing: border-box; overflow-y: auto !important;
         }
 
+        /* Ensure Edit/Add Product modal and Stock History modal always appear above Inventory Dashboard */
+        #adminPieceVaultModal,
+        #stockHistoryModal {
+            z-index: 10000001 !important;
+        }
+
         .admin-modal-panel {
             background: #ffffff !important; width: 100% !important; max-width: 1000px !important;
             max-height: 90vh !important; border-radius: 14px !important; padding: 28px !important;
@@ -288,7 +294,8 @@
             #adminPromoConsoleOverlay .admin-modal-panel > div[style*="grid-template-columns"],
             #adminFestivalConsoleOverlay .admin-modal-panel > div[style*="grid-template-columns"],
             #adminCarouselConsoleOverlay .admin-modal-panel > div[style*="grid-template-columns"],
-            #adminSpinWheelConsoleOverlay .admin-modal-panel > div[style*="grid-template-columns"] {
+            #adminSpinWheelConsoleOverlay .admin-modal-panel > div[style*="grid-template-columns"],
+            #adminRibbonConsoleOverlay .admin-modal-panel > div[style*="grid-template-columns"] {
                 display: flex !important;
                 flex-direction: column !important;
                 gap: 18px !important;
@@ -309,7 +316,8 @@
             #adminCarouselConsoleOverlay .admin-modal-panel,
             #adminSpinWheelConsoleOverlay .admin-modal-panel,
             #adminSiteFeaturesOverlay .admin-modal-panel,
-            #storeSettingsOverlay .admin-modal-panel {
+            #storeSettingsOverlay .admin-modal-panel,
+            #adminRibbonConsoleOverlay .admin-modal-panel {
                 overflow-y: auto !important;
             }
         }
@@ -487,8 +495,10 @@
         .inventory-status-out { background: rgba(217,56,58,0.1); color: #d9383a; }
         .inventory-status-low { background: rgba(255,20,147,0.08); color: var(--pink-accent); }
         .inventory-status-healthy { background: rgba(4,105,58,0.09); color: #04693a; }
-        .inventory-history-btn { background: transparent; border: 1px solid var(--border-subtle); border-radius: 6px; width: 30px; height: 30px; color: #8a8da0; cursor: pointer; }
-        .inventory-history-btn:hover { border-color: var(--purple-primary); color: var(--purple-primary); }
+        .inventory-actions-group { display: inline-flex; align-items: center; gap: 6px; }
+        .inventory-history-btn, .inventory-edit-btn, .inventory-delete-btn { background: transparent; border: 1px solid var(--border-subtle); border-radius: 6px; width: 30px; height: 30px; color: #8a8da0; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; transition: all 0.2s ease; }
+        .inventory-history-btn:hover, .inventory-edit-btn:hover { border-color: var(--purple-primary); color: var(--purple-primary); background: rgba(32, 44, 85, 0.05); }
+        .inventory-delete-btn:hover { border-color: #d9383a; color: #d9383a; background: rgba(217, 56, 58, 0.06); }
 
         @media (max-width: 768px) {
             .inventory-summary-cards { grid-template-columns: repeat(2,1fr); }
@@ -648,7 +658,7 @@
 
     </style>
 </head>
-<body>
+<body style="display: none;">
 
     <!-- AUTHENTICATION SCREEN -->
     <div id="adminLoginScreen" class="admin-login-wrapper">
@@ -835,6 +845,16 @@
                     <p>Set your free shipping threshold and shipping fee — adjust anytime for sales or festivals.</p>
                     <span class="admin-tool-pill">Manage Shipping</span>
                 </div>
+
+                <div class="admin-tool-card" onclick="openAdminRibbonConsoleOverlay(event)">
+                    <div class="admin-tool-header">
+                        <div class="admin-tool-icon" style="color: var(--pink-accent); background: rgba(255,20,147,0.08);"><i class="fas fa-bullhorn"></i></div>
+                        <i class="fas fa-arrow-right admin-tool-arrow"></i>
+                    </div>
+                    <h3>Announcement Ribbon</h3>
+                    <p>Edit, reorder, or add the scrolling marquee announcements at the top of your storefront.</p>
+                    <span class="admin-tool-pill">Manage Ribbon</span>
+                </div>
             </div>
 
         </main>
@@ -887,10 +907,14 @@
                         </div>
                     </div>
 
-                    <div id="singleItemPriceStockWrapper" class="form-grid-2col">
+                    <div id="singleItemPriceStockWrapper" style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px;">
                         <div>
-                            <label for="formProductPrice">Price (₹)</label>
-                            <input type="number" id="formProductPrice" placeholder="18500" required>
+                            <label for="formProductOriginalPrice">Actual Price / MRP (₹)</label>
+                            <input type="number" id="formProductOriginalPrice" placeholder="e.g. 2500">
+                        </div>
+                        <div>
+                            <label for="formProductPrice">Sale / Selling Price (₹)</label>
+                            <input type="number" id="formProductPrice" placeholder="e.g. 1999" required>
                         </div>
                         <div>
                             <label for="formProductStock">Stock Qty</label>
@@ -1027,7 +1051,7 @@
                                 <th>Price</th>
                                 <th>Stock</th>
                                 <th>Status</th>
-                                <th style="width:50px;">History</th>
+                                <th style="width:112px; text-align:center;">Actions</th>
                             </tr>
                         </thead>
                         <tbody id="inventoryTableBody"></tbody>
@@ -1391,6 +1415,41 @@
                 <p style="font-size: 0.68rem; color: #aaa; margin-top: 14px; line-height: 1.5;">
                     <i class="fas fa-info-circle"></i> Changes take effect immediately on the live site — no need to redeploy anything.
                 </p>
+            </div>
+        </div>
+
+        <!-- 11. ANNOUNCEMENT RIBBON MARQUEE CONTROL MODAL -->
+        <div id="adminRibbonConsoleOverlay" class="admin-modal-overlay">
+            <div class="admin-modal-panel" style="max-width: 780px !important;">
+                <div style="display: flex; justify-content: space-between; align-items: center; padding-bottom: 16px; border-bottom: 1px solid #f1f1f5; margin-bottom: 20px;">
+                    <h3 style="margin: 0; font-size: 1.15rem; font-weight: 700; color: var(--purple-primary); letter-spacing: 0.5px; text-transform: uppercase;">
+                        <i class="fas fa-bullhorn" style="color: var(--pink-accent); margin-right: 6px;"></i> Announcement Ribbon Control
+                    </h3>
+                    <button onclick="closeAdminRibbonConsoleOverlay()" style="background: transparent; border: none; font-size: 1.4rem; color: #8a8da0; cursor: pointer; outline: none;">&times;</button>
+                </div>
+
+                <div style="display: grid; grid-template-columns: 1.3fr 1fr; gap: 24px; box-sizing: border-box;">
+                    <div>
+                        <h4 style="margin: 0 0 12px 0; font-size: 0.75rem; text-transform: uppercase; color: #8a8da0; letter-spacing: 0.8px; font-weight: 700;">Active Scrolling Messages</h4>
+                        <div id="adminRibbonListContainer" style="border: 1px solid #e8e8ef; border-radius: 6px; overflow-y: auto; background: #fafafa; max-height: 55vh; padding: 8px;"></div>
+                        <p style="font-size: 0.68rem; color: #aaa; margin-top: 10px; line-height: 1.5;">
+                            <i class="fas fa-info-circle"></i> Items scroll horizontally across the top of your storefront separated by gold ✦ stars. Changes take effect immediately.
+                        </p>
+                    </div>
+
+                    <div style="background: #fdfdfd; border: 1px solid #e8e8ef; border-radius: 6px; padding: 18px; box-sizing: border-box; height: fit-content;">
+                        <h4 style="margin: 0 0 14px 0; font-size: 0.75rem; text-transform: uppercase; color: #8a8da0; letter-spacing: 0.8px; font-weight: 700;">Add Ribbon Message</h4>
+                        <form id="adminRibbonCreatorForm" onsubmit="handleAdminRibbonAddSubmit(event)" style="display: flex; flex-direction: column; gap: 12px; text-align: left;">
+                            <div style="display: flex; flex-direction: column; gap: 4px;">
+                                <label style="font-size: 0.68rem; font-weight: 700; color: var(--purple-primary); text-transform: uppercase;">Announcement Text</label>
+                                <input type="text" id="newRibbonTextInput" placeholder="e.g. Free Shipping Pan-India Over ₹1,000" required maxlength="120" style="padding: 10px 12px; border: 1px solid #e8e8ef; border-radius: 4px; font-size: 0.82rem; outline: none; font-weight: 600;">
+                            </div>
+                            <button type="submit" id="ribbonFormSubmitBtn" style="margin-top: 4px; background: var(--purple-primary); color: #ffffff; border: none; padding: 10px; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; border-radius: 4px; cursor: pointer; transition: background 0.2s;">
+                                Add Message
+                            </button>
+                        </form>
+                    </div>
+                </div>
             </div>
         </div>
 
