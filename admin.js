@@ -127,6 +127,8 @@ async function updateAdminDashboardKpiCards() {
                 const orders = await res.json();
                 adminOrdersCache = orders.map(order => ({
                     id: order.id,
+                    payment_id: order.payment_id,
+                    customer_name: order.customer_name,
                     created_at: order.created_at,
                     status: order.status || 'Paid',
                     total_amount: order.total_amount
@@ -185,6 +187,82 @@ async function updateAdminDashboardKpiCards() {
 
     const elActivePromos = document.getElementById('dashKpiActivePromos');
     if (elActivePromos) elActivePromos.innerText = (couponRegistryCache || []).length;
+
+    renderNeedsAttentionAlertStrip(flattenedRows);
+}
+
+function renderNeedsAttentionAlertStrip(allInventoryRows) {
+    const strip = document.getElementById('adminNeedsAttentionStrip');
+    const summaryEl = document.getElementById('adminNeedsAttentionSummary');
+    const pillsContainer = document.getElementById('adminNeedsAttentionPillsContainer');
+    const pendingBtn = document.getElementById('attentionPendingOrdersBadgeBtn');
+    const lowStockBtn = document.getElementById('attentionLowStockBadgeBtn');
+    if (!strip || !pillsContainer) return;
+
+    const pendingOrders = (adminOrdersCache || []).filter(o => {
+        const s = String(o.status || '').trim().toLowerCase();
+        return s !== 'shipped' && s !== 'cancelled' && s !== 'refunded';
+    });
+
+    const criticalStockItems = (allInventoryRows || [])
+        .filter(r => r.stock <= 2)
+        .sort((a, b) => a.stock - b.stock);
+
+    if (pendingOrders.length === 0 && criticalStockItems.length === 0) {
+        strip.style.display = 'none';
+        return;
+    }
+
+    strip.style.display = 'block';
+
+    const parts = [];
+    if (pendingOrders.length > 0) parts.push(`${pendingOrders.length} pending order${pendingOrders.length === 1 ? '' : 's'} awaiting dispatch`);
+    if (criticalStockItems.length > 0) parts.push(`${criticalStockItems.length} item${criticalStockItems.length === 1 ? '' : 's'} out or low on stock`);
+    if (summaryEl) summaryEl.innerText = parts.join(' • ');
+
+    if (pendingBtn) {
+        if (pendingOrders.length > 0) {
+            pendingBtn.style.display = 'inline-flex';
+            pendingBtn.innerHTML = `<i class="fas fa-truck" style="margin-right:5px;"></i> ${pendingOrders.length} Pending Order${pendingOrders.length === 1 ? '' : 's'}`;
+        } else {
+            pendingBtn.style.display = 'none';
+        }
+    }
+
+    if (lowStockBtn) {
+        if (criticalStockItems.length > 0) {
+            lowStockBtn.style.display = 'inline-flex';
+            lowStockBtn.innerHTML = `<i class="fas fa-triangle-exclamation" style="margin-right:5px;"></i> ${criticalStockItems.length} Low / Out of Stock`;
+        } else {
+            lowStockBtn.style.display = 'none';
+        }
+    }
+
+    const escapeHtml = str => String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const previewItems = criticalStockItems.slice(0, 8);
+    pillsContainer.innerHTML = previewItems.map(item => {
+        const isOut = item.stock <= 0;
+        const badgeBg = isOut ? 'rgba(217, 56, 58, 0.08)' : 'rgba(204, 164, 59, 0.14)';
+        const badgeColor = isOut ? '#d9383a' : '#8a6318';
+        const stockLabel = isOut ? 'OUT OF STOCK' : `${item.stock} LEFT`;
+        const colorSuffix = item.colorName && item.colorName !== 'Standard' ? ` (${item.colorName})` : '';
+        return `
+            <span onclick="openInventoryDashboardWithLowStock(event)" style="cursor:pointer; display:inline-flex; align-items:center; gap:6px; background:${badgeBg}; color:${badgeColor}; padding:5px 10px; border-radius:6px; font-size:0.72rem; font-weight:600;">
+                <strong>${escapeHtml(item.productTitle)}${escapeHtml(colorSuffix)}</strong>
+                <span style="font-size:0.64rem; font-weight:800; padding:1px 6px; border-radius:4px; background:#ffffff;">${stockLabel}</span>
+            </span>
+        `;
+    }).join('') + (criticalStockItems.length > 8 ? `<span onclick="openInventoryDashboardWithLowStock(event)" style="cursor:pointer; font-size:0.72rem; font-weight:700; color:var(--purple-primary); align-self:center; padding-left:4px;">+${criticalStockItems.length - 8} more →</span>` : '');
+}
+
+function openInventoryDashboardWithLowStock(event) {
+    if (event) event.preventDefault();
+    openInventoryDashboard(event);
+    const stockFilterEl = document.getElementById('inventoryStockFilter');
+    if (stockFilterEl) {
+        stockFilterEl.value = 'low';
+        renderInventoryTable();
+    }
 }
 
 function adminLogout() {
@@ -1034,7 +1112,7 @@ async function synchronizeLiveStorefrontInventory() {
     if (!sbUrl || !sbKey) return;
 
     try {
-        const queryUrl = `${sbUrl}/rest/v1/products?select=id,status,product_variants(id,sku,color_name,color_hex,price,stock,image_url,status)`;
+        const queryUrl = `${sbUrl}/rest/v1/products?select=id,status,original_price,product_variants(id,sku,color_name,color_hex,original_price,price,stock,image_url,status)`;
         const response = await fetch(queryUrl, {
             method: 'GET',
             headers: { 'apikey': sbKey, 'Authorization': `Bearer ${sbKey}`, 'Content-Type': 'application/json' }
@@ -1268,6 +1346,8 @@ function getFlattenedInventoryRows() {
             const liveCacheEntry = MASTER_LIVE_INVENTORY_CACHE[product.id];
             const liveVariantMatch = liveCacheEntry?.variants?.find(v => v.id === variant.id);
             const resolvedStock = liveVariantMatch ? parseInt(liveVariantMatch.stock) : parseInt(variant.stock);
+            const liveOrig = liveVariantMatch && liveVariantMatch.original_price !== undefined ? liveVariantMatch.original_price : variant.original_price;
+            const liveSell = liveVariantMatch && liveVariantMatch.price !== undefined ? liveVariantMatch.price : variant.price;
             rows.push({
                 variantId: variant.id,
                 productId: product.id,
@@ -1275,7 +1355,8 @@ function getFlattenedInventoryRows() {
                 colorName: variant.color_name || 'Standard',
                 sku: variant.sku || '',
                 category: product.category || '',
-                price: variant.price,
+                originalPrice: liveOrig || '',
+                price: liveSell,
                 stock: Number.isFinite(resolvedStock) ? resolvedStock : 0,
                 image: variant.image_url || product.image
             });
@@ -1345,7 +1426,7 @@ function renderInventoryTable() {
     rows = rows.slice().sort((a, b) => a.stock - b.stock);
 
     if (rows.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="9" style="text-align:center; padding:30px; color:#8a8da0;">No matching items.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="10" style="text-align:center; padding:30px; color:#8a8da0;">No matching items.</td></tr>`;
         return;
     }
 
@@ -1367,7 +1448,8 @@ function renderInventoryTable() {
                 <td data-label="Color">${r.colorName}</td>
                 <td class="inventory-td-sku" data-label="SKU">${r.sku || '—'}</td>
                 <td data-label="Category">${r.category || '—'}</td>
-                <td data-label="Price">${formatCurrency(parseFloat(r.price) || 0)}</td>
+                <td data-label="Actual MRP"><input type="number" class="inventory-price-input" value="${r.originalPrice}" placeholder="—" min="0" step="any" onchange="handleInventoryPriceInlineEdit(${r.variantId}, ${r.productId}, 'original_price', this)"></td>
+                <td data-label="Sale Price"><input type="number" class="inventory-price-input" value="${parseFloat(r.price) || 0}" min="0" step="any" onchange="handleInventoryPriceInlineEdit(${r.variantId}, ${r.productId}, 'price', this)"></td>
                 <td data-label="Stock"><input type="number" class="inventory-stock-input" value="${r.stock}" min="0" onchange="handleInventoryStockInlineEdit(${r.variantId}, ${r.productId}, this)"></td>
                 <td data-label="Status"><span class="inventory-status-pill ${statusInfo.className}">${statusInfo.label}</span></td>
                 <td data-label="Actions" style="text-align:center;">
@@ -1444,9 +1526,79 @@ async function handleInventoryStockInlineEdit(variantId, productId, inputEl) {
 
         await synchronizeLiveStorefrontInventory();
         renderInventoryTable();
+        await updateAdminDashboardKpiCards();
     } catch (err) {
         console.error('Stock update failed:', err);
         alert('Could not update stock. Please check your connection and try again.');
+    }
+}
+
+async function handleInventoryPriceInlineEdit(variantId, productId, fieldName, inputEl) {
+    const rawVal = inputEl.value.trim();
+    let numericVal = null;
+
+    if (fieldName === 'price') {
+        numericVal = parseFloat(rawVal);
+        if (!Number.isFinite(numericVal) || numericVal < 0) {
+            alert('Please enter a valid selling price.');
+            return;
+        }
+    } else {
+        // original_price (MRP) can be cleared to null or set to a positive number
+        if (rawVal !== '') {
+            numericVal = parseFloat(rawVal);
+            if (!Number.isFinite(numericVal) || numericVal < 0) {
+                alert('Please enter a valid MRP or leave blank.');
+                return;
+            }
+        }
+    }
+
+    const sbUrl = ANGEL_STORE_CONFIG?.DATABASE?.SUPABASE_URL;
+    const sbKey = ANGEL_STORE_CONFIG.DATABASE.SUPABASE_ANON_KEY;
+    const authHeaders = {
+        'apikey': sbKey,
+        'Authorization': `Bearer ${getCurrentAdminAccessToken()}`,
+        'Content-Type': 'application/json'
+    };
+
+    inputEl.disabled = true;
+    try {
+        const res = await fetch(`${sbUrl}/rest/v1/product_variants?id=eq.${variantId}`, {
+            method: 'PATCH',
+            headers: authHeaders,
+            body: JSON.stringify({ [fieldName]: numericVal })
+        });
+        if (!res.ok) throw new Error(`Price update failed: ${res.status}`);
+
+        // If this is the primary/first variant of the product, keep parent products.original_price synced too
+        if (fieldName === 'original_price') {
+            const prod = (productDatabase || []).find(p => p.id === productId);
+            const firstVar = prod?.product_variants?.[0];
+            if (firstVar && firstVar.id === variantId) {
+                await fetch(`${sbUrl}/rest/v1/products?id=eq.${productId}`, {
+                    method: 'PATCH',
+                    headers: authHeaders,
+                    body: JSON.stringify({ original_price: numericVal })
+                });
+            }
+        }
+
+        // Flash subtle green confirmation border on the input
+        inputEl.style.borderColor = '#2a7b6a';
+        inputEl.style.backgroundColor = 'rgba(42, 123, 106, 0.06)';
+        setTimeout(() => {
+            inputEl.style.borderColor = '';
+            inputEl.style.backgroundColor = '';
+        }, 1200);
+
+        await loadProductDatabaseEngine();
+        await synchronizeLiveStorefrontInventory();
+    } catch (err) {
+        console.error('Inline price update failed:', err);
+        alert('Could not update price. Please check your connection and try again.');
+    } finally {
+        inputEl.disabled = false;
     }
 }
 

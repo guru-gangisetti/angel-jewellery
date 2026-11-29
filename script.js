@@ -5356,7 +5356,9 @@ async function loadActiveFestivalShowcase() {
         }
 
         const festivals = await response.json();
-        const todayStr = new Date().toISOString().slice(0, 10);
+        // Use local/IST calendar date (YYYY-MM-DD) instead of UTC so festivals switch cleanly at midnight IST
+        const nowLocal = new Date();
+        const todayStr = `${nowLocal.getFullYear()}-${String(nowLocal.getMonth() + 1).padStart(2, '0')}-${String(nowLocal.getDate()).padStart(2, '0')}`;
 
         const activeFestival = (festivals || []).find(f => todayStr >= f.start_date && todayStr <= f.end_date);
 
@@ -5371,6 +5373,31 @@ async function loadActiveFestivalShowcase() {
     } catch (error) {
         console.log("ℹ️ Festival showcase skipped:", error.message);
         section.style.display = 'none';
+    }
+}
+
+function applyAndCopyFestivalCoupon() {
+    const codeEl = document.getElementById('festivalCouponCode');
+    const btnEl = document.getElementById('festivalCouponCallout');
+    const code = codeEl ? codeEl.innerText.trim().toUpperCase() : '';
+    if (!code) return;
+
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(code).catch(() => {});
+    }
+
+    const couponInput = document.getElementById('couponInput');
+    if (couponInput) {
+        couponInput.value = code;
+        if (typeof applyCouponEngineAction === 'function' && shoppingCart.length > 0) {
+            applyCouponEngineAction();
+        }
+    }
+
+    if (btnEl) {
+        const originalHTML = btnEl.innerHTML;
+        btnEl.innerHTML = `<i class="fas fa-check-circle"></i> Code <strong>${code}</strong> Copied!`;
+        setTimeout(() => { btnEl.innerHTML = originalHTML; }, 2000);
     }
 }
 
@@ -5471,17 +5498,17 @@ function renderFestivalProductGrid(featuredProductIds) {
 
     featuredItems.forEach(product => {
         const isSoldOut = product.badge && product.badge.toLowerCase() === 'sold out';
-        const isFavorited = wishlistMemory.includes(product.id);
+        const cardVariants = product.product_variants || product.Product_Variants || product.variants || [];
+        const firstColorName = cardVariants.length > 0 ? cardVariants[0].color_name : 'Standard';
+        const isFavorited = wishlistMemory.includes(`${product.id}|${firstColorName}`) || wishlistMemory.includes(product.id);
 
         const card = document.createElement('div');
         card.className = `angel-card ${isSoldOut ? 'is-disabled' : ''}`;
         card.setAttribute('onclick', `openQuickViewShield(${product.id})`);
 
         const currentPriceValue = typeof product.price === 'number' ? product.price : parseFloat(product.price) || 0;
-        const hasDiscount = product.originalPrice && product.originalPrice > product.price;
-        const discountPercent = hasDiscount
-            ? Math.round(((product.originalPrice - currentPriceValue) / product.originalPrice) * 100)
-            : 0;
+        const rawOrigPrice = product.originalPrice || product.original_price || 0;
+        const originalPriceValue = rawOrigPrice ? (parseFloat(rawOrigPrice) || 0) : 0;
 
         const liveStockData = MASTER_LIVE_INVENTORY_CACHE[product.id];
         const liveStockCount = liveStockData ? liveStockData.stock : (parseInt(product.stock) || 0);
@@ -5491,16 +5518,19 @@ function renderFestivalProductGrid(featuredProductIds) {
             ? `<span class="angel-card-stock-flag"><i class="fas fa-fire"></i> Only ${liveStockCount} left</span>`
             : (isHealthyStock ? `<span class="angel-card-stock-flag angel-card-stock-flag--available"><i class="fas fa-check-circle"></i> ${liveStockCount} in stock</span>` : '');
 
-        const pricingLayoutHTML = hasDiscount ? `
-            <div class="angel-card-price-row">
-                <span class="angel-card-price">${formatCurrency(currentPriceValue)}</span>
-                <span class="angel-card-price-was">${formatCurrency(product.originalPrice)}</span>
-                ${discountPercent > 0 ? `<span class="angel-card-discount-pill">${discountPercent}% OFF</span>` : ''}
-            </div>
-        ` : `
-            <div class="angel-card-price-row"><span class="angel-card-price">${formatCurrency(currentPriceValue)}</span></div>
-        `;
+        let colorDotsHTML = "";
+        if (cardVariants.length > 0 && cardVariants[0].color_name !== 'Standard') {
+            colorDotsHTML = `
+                <div class="angel-card-swatches" style="display:flex; align-items:center; gap:6px; margin-bottom:6px; flex-wrap:wrap;">
+                    ${cardVariants.map(v => `
+                        <span title="${v.color_name || 'Option'}" style="width:12px; height:12px; border-radius:50%; background:${v.color_hex || '#ccc'}; border:1px solid rgba(0,0,0,0.15); display:inline-block;"></span>
+                    `).join('')}
+                    <span style="font-size:0.65rem; font-weight:600; color:#8a8da0;">${cardVariants.length} Color${cardVariants.length > 1 ? 's' : ''}</span>
+                </div>
+            `;
+        }
 
+        const pricingLayoutHTML = buildCardPriceRowHTML(currentPriceValue, originalPriceValue);
         const safeTitleString = (product.title || '').replace(/'/g, "\\'");
 
         card.innerHTML = `
@@ -5516,6 +5546,7 @@ function renderFestivalProductGrid(featuredProductIds) {
             </div>
             <div class="angel-card-body">
                 <p class="angel-card-eyebrow">${product.category || 'Luxury Masterpiece'}</p>
+                ${colorDotsHTML}
                 <h3 class="angel-card-title">${product.title}</h3>
                 ${buildProductRatingRowHTML(product.id)}
                 ${stockFlagHTML}

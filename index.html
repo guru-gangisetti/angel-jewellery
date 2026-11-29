@@ -155,7 +155,7 @@
                     <p>On all orders over ₹1,000</p>
                 </div>
             </div>
-           <div class="trust-strip-item">
+            <div class="trust-strip-item">
                 <i class="fas fa-gem trust-strip-icon"></i>
                 <div class="trust-strip-text">
                     <h4>Hand-Checked Quality</h4>
@@ -191,13 +191,29 @@
                     <div class="festival-countdown-unit"><span id="festivalCountdownSecs">00</span><small>Sec</small></div>
                 </div>
 
-                <div id="festivalCouponCallout" class="festival-coupon-callout" style="display: none;">
-                    <i class="fas fa-tag"></i> Use code <strong id="festivalCouponCode"></strong> at checkout
-                </div>
+                <button type="button" id="festivalCouponCallout" class="festival-coupon-callout" onclick="applyAndCopyFestivalCoupon()" style="display: none; cursor: pointer; border: 1px dashed var(--festival-secondary, #cca43b); transition: transform 0.2s ease;" title="Click to copy & apply at checkout">
+                    <i class="fas fa-tag"></i> Use code <strong id="festivalCouponCode"></strong> at checkout <i class="far fa-copy" style="margin-left: 6px; font-size: 0.78rem; opacity: 0.85;"></i>
+                </button>
             </div>
 
             <div id="festivalProductGrid" class="product-grid festival-product-grid"></div>
         </div>
+        <style>
+            #festivalProductGrid {
+                display: grid !important;
+                grid-template-columns: repeat(4, 1fr);
+                gap: 20px;
+            }
+            @media (max-width: 960px) {
+                #festivalProductGrid {
+                    grid-template-columns: repeat(2, 1fr) !important;
+                    gap: 12px !important;
+                }
+            }
+            #festivalCouponCallout:hover {
+                transform: translateY(-1px);
+            }
+        </style>
     </section>
 
     <!-- =========================================================================
@@ -1546,7 +1562,7 @@
 
     <!-- Scripts -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/aos/2.3.4/aos.js"></script>
-    <script src="script.js"></script>
+    <script src="script.js?v=6"></script>
     <script src="config.js"></script>
     <button id="backToTopBtn" aria-label="Scroll to top"><i class="fas fa-chevron-up"></i></button>
 
