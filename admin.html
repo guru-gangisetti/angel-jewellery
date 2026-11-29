@@ -855,6 +855,16 @@
                     <p>Edit, reorder, or add the scrolling marquee announcements at the top of your storefront.</p>
                     <span class="admin-tool-pill">Manage Ribbon</span>
                 </div>
+
+                <div class="admin-tool-card" onclick="openAdminReviewsConsoleOverlay(event)">
+                    <div class="admin-tool-header">
+                        <div class="admin-tool-icon" style="color: #cca43b; background: rgba(204,164,59,0.12);"><i class="fas fa-star"></i></div>
+                        <i class="fas fa-arrow-right admin-tool-arrow"></i>
+                    </div>
+                    <h3>Customer Reviews</h3>
+                    <p>Inspect client testimonials, filter by rating or product, and delete unwanted or spam reviews.</p>
+                    <span class="admin-tool-pill">Manage Reviews</span>
+                </div>
             </div>
 
         </main>
@@ -1450,6 +1460,34 @@
                         </form>
                     </div>
                 </div>
+            </div>
+        </div>
+
+        <!-- 12. CUSTOMER REVIEWS MODERATION MODAL -->
+        <div id="adminReviewsConsoleOverlay" class="admin-modal-overlay">
+            <div class="admin-modal-panel" style="max-width: 860px !important;">
+                <div style="display: flex; justify-content: space-between; align-items: center; padding-bottom: 16px; border-bottom: 1px solid #f1f1f5; margin-bottom: 16px;">
+                    <h3 style="margin: 0; font-size: 1.15rem; font-weight: 700; color: var(--purple-primary); letter-spacing: 0.5px; text-transform: uppercase;">
+                        <i class="fas fa-star" style="color: #cca43b; margin-right: 6px;"></i> Customer Reviews Control
+                    </h3>
+                    <button onclick="closeAdminReviewsConsoleOverlay()" style="background: transparent; border: none; font-size: 1.4rem; color: #8a8da0; cursor: pointer; outline: none;">&times;</button>
+                </div>
+
+                <div style="display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; align-items: center;">
+                    <input type="text" id="adminReviewsSearchInput" oninput="renderAdminReviewsGrid()" placeholder="Search reviewer name, product, or review text..." style="flex: 1; min-width: 200px; height: 38px; padding: 0 12px; border: 1px solid #e8e8ef; border-radius: 6px; font-size: 0.8rem; outline: none;">
+                    <select id="adminReviewsRatingFilter" onchange="renderAdminReviewsGrid()" style="height: 38px; padding: 0 12px; border: 1px solid #e8e8ef; border-radius: 6px; font-size: 0.8rem; outline: none; background: #ffffff; font-weight: 600; color: #333;">
+                        <option value="all">All Ratings</option>
+                        <option value="low">Low Ratings (1–2 ★)</option>
+                        <option value="3">3 ★ Only</option>
+                        <option value="high">High Ratings (4–5 ★)</option>
+                    </select>
+                </div>
+
+                <div id="adminReviewsTableContainer" style="border: 1px solid #e8e8ef; border-radius: 6px; overflow-x: auto; overflow-y: auto; background: #fafafa; max-height: 60vh; -webkit-overflow-scrolling: touch;"></div>
+
+                <p style="font-size: 0.68rem; color: #aaa; margin-top: 12px; line-height: 1.5;">
+                    <i class="fas fa-info-circle"></i> Deleting a review removes it immediately from your homepage Client Diaries marquee and updates product star ratings.
+                </p>
             </div>
         </div>
 

@@ -3299,3 +3299,146 @@ function closeAdminRibbonConsoleOverlay() {
     const overlay = document.getElementById('adminRibbonConsoleOverlay');
     if (overlay) overlay.style.display = 'none';
 }
+
+
+// =========================================================================
+// CUSTOMER REVIEWS MODERATION MODULE (admin side)
+// Reads & deletes directly from Supabase Feedback table
+// =========================================================================
+
+let adminReviewsRegistryCache = [];
+
+async function loadAdminReviewsRegistry() {
+    const sbUrl = ANGEL_STORE_CONFIG.DATABASE.SUPABASE_URL;
+    const sbKey = ANGEL_STORE_CONFIG.DATABASE.SUPABASE_ANON_KEY;
+    const targetUrl = `${sbUrl}/rest/v1/Feedback?select=*&order=created_at.desc`;
+
+    try {
+        const response = await fetch(targetUrl, {
+            method: 'GET',
+            headers: {
+                'apikey': sbKey,
+                'Authorization': `Bearer ${sbKey}`,
+                'Content-Type': 'application/json'
+            }
+        });
+        if (!response.ok) throw new Error(`Supabase returned code: ${response.status}`);
+        adminReviewsRegistryCache = await response.json();
+    } catch (err) {
+        console.error("❌ Failed to load customer reviews:", err);
+        adminReviewsRegistryCache = [];
+    }
+}
+
+function renderAdminReviewsGrid() {
+    const container = document.getElementById('adminReviewsTableContainer');
+    if (!container) return;
+
+    const searchQuery = (document.getElementById('adminReviewsSearchInput')?.value || '').trim().toLowerCase();
+    const ratingFilter = document.getElementById('adminReviewsRatingFilter')?.value || 'all';
+
+    let filtered = adminReviewsRegistryCache.filter(rev => {
+        const ratingNum = parseInt(rev.rating) || 5;
+        if (ratingFilter === 'low' && ratingNum > 2) return false;
+        if (ratingFilter === '3' && ratingNum !== 3) return false;
+        if (ratingFilter === 'high' && ratingNum < 4) return false;
+
+        if (searchQuery) {
+            const matchedProd = (productDatabase || []).find(p => p.id === parseInt(rev.product_id));
+            const prodTitle = matchedProd ? matchedProd.title : '';
+            const haystack = `${rev.name || ''} ${rev.review || ''} ${prodTitle}`.toLowerCase();
+            if (!haystack.includes(searchQuery)) return false;
+        }
+        return true;
+    });
+
+    if (filtered.length === 0) {
+        container.innerHTML = `<p style="text-align:center; font-size:0.82rem; color:#8a8da0; padding:30px 16px; margin:0;">No customer reviews match the current filter.</p>`;
+        return;
+    }
+
+    const escapeHtml = str => String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+    container.innerHTML = `
+        <table style="width:100%; min-width: 620px; border-collapse:collapse; font-size:0.82rem; text-align:left; background:#ffffff;">
+            <thead>
+                <tr style="background:#f4f4f7; color:var(--text-muted); font-weight:700; border-bottom:1px solid #e8e8ef; font-size:0.7rem; text-transform:uppercase;">
+                    <th style="padding:11px 12px;">Reviewer</th>
+                    <th style="padding:11px 12px;">Product</th>
+                    <th style="padding:11px 12px; width:100px;">Rating</th>
+                    <th style="padding:11px 12px;">Review</th>
+                    <th style="padding:11px 12px; width:95px;">Date</th>
+                    <th style="padding:11px 12px; text-align:center; width:70px;">Delete</th>
+                </tr>
+            </thead>
+            <tbody>
+                ${filtered.map(rev => {
+                    const ratingNum = Math.max(1, Math.min(5, parseInt(rev.rating) || 5));
+                    const starsStr = '★'.repeat(ratingNum) + '☆'.repeat(5 - ratingNum);
+                    const starColor = ratingNum <= 2 ? '#d9383a' : '#cca43b';
+                    const matchedProd = (productDatabase || []).find(p => p.id === parseInt(rev.product_id));
+                    const prodLabel = matchedProd ? matchedProd.title : (rev.product_id ? `Product #${rev.product_id}` : 'General');
+                    const dateLabel = rev.created_at ? new Date(rev.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
+                    const safeName = String(rev.name || 'Anonymous').replace(/'/g, "\'");
+
+                    return `
+                    <tr style="border-bottom:1px solid #f1f1f5; vertical-align:top;">
+                        <td style="padding:11px 12px; font-weight:700; color:var(--purple-primary); white-space:nowrap;">${escapeHtml(rev.name || 'Anonymous')}</td>
+                        <td style="padding:11px 12px; font-size:0.76rem; color:#4a4a5a; max-width:150px;">${escapeHtml(prodLabel)}</td>
+                        <td style="padding:11px 12px; color:${starColor}; font-size:0.85rem; letter-spacing:1px; white-space:nowrap;">${starsStr}</td>
+                        <td style="padding:11px 12px; font-size:0.78rem; color:#333; line-height:1.45; max-width:260px; word-break:break-word;">"${escapeHtml(rev.review || '')}"</td>
+                        <td style="padding:11px 12px; font-size:0.72rem; color:#8a8da0; white-space:nowrap;">${dateLabel}</td>
+                        <td style="padding:11px 12px; text-align:center;">
+                            <button type="button" onclick="executeAdminReviewDeletePipeline(event, ${rev.id}, '${safeName}')" style="background:transparent; border:1px solid #f0c9cb; border-radius:6px; width:30px; height:30px; color:#d9383a; cursor:pointer; display:inline-flex; align-items:center; justify-content:center;" title="Delete Review">
+                                <i class="far fa-trash-alt"></i>
+                            </button>
+                        </td>
+                    </tr>`;
+                }).join('')}
+            </tbody>
+        </table>
+    `;
+}
+
+async function executeAdminReviewDeletePipeline(event, reviewId, reviewerName) {
+    if (event) event.stopPropagation();
+    if (!confirm(`Permanently delete the review by "${reviewerName}"? This cannot be undone.`)) return;
+
+    const sbUrl = ANGEL_STORE_CONFIG.DATABASE.SUPABASE_URL;
+    const sbKey = ANGEL_STORE_CONFIG.DATABASE.SUPABASE_ANON_KEY;
+
+    try {
+        const response = await fetch(`${sbUrl}/rest/v1/Feedback?id=eq.${reviewId}`, {
+            method: 'DELETE',
+            headers: {
+                'apikey': sbKey,
+                'Authorization': `Bearer ${getCurrentAdminAccessToken()}`,
+                'Content-Type': 'application/json'
+            }
+        });
+        if (!response.ok) throw new Error(`Supabase rejected delete: ${response.status}`);
+
+        adminReviewsRegistryCache = adminReviewsRegistryCache.filter(r => r.id !== reviewId);
+        renderAdminReviewsGrid();
+    } catch (err) {
+        console.error("Failed to delete review:", err);
+        alert("Unable to delete this review from Supabase. Please verify your admin session.");
+    }
+}
+
+async function openAdminReviewsConsoleOverlay(event) {
+    if (event) event.preventDefault();
+    const overlay = document.getElementById('adminReviewsConsoleOverlay');
+    const container = document.getElementById('adminReviewsTableContainer');
+    if (overlay) overlay.style.display = 'flex';
+    if (container) {
+        container.innerHTML = `<p style="text-align:center; font-size:0.82rem; color:#8a8da0; padding:24px; margin:0;"><i class="fas fa-spinner fa-spin"></i> Loading customer reviews...</p>`;
+    }
+    await loadAdminReviewsRegistry();
+    renderAdminReviewsGrid();
+}
+
+function closeAdminReviewsConsoleOverlay() {
+    const overlay = document.getElementById('adminReviewsConsoleOverlay');
+    if (overlay) overlay.style.display = 'none';
+}

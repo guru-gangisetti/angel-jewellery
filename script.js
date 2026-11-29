@@ -3216,15 +3216,18 @@ async function executeLiveOrderTrackingSearch() {
             const ordStatus = String(order.status || 'Paid').trim().toLowerCase();
             const isShipped = ordStatus === 'shipped';
             const isCancelled = ordStatus === 'cancelled';
+            const isRefunded = ordStatus === 'refunded';
             
             let displayStatus = "Order Placed";
             if (isShipped) displayStatus = "Shipped";
             if (isCancelled) displayStatus = "Cancelled";
+            if (isRefunded) displayStatus = "Refunded";
             
             let badgeStyle = "background: rgba(32, 44, 85, 0.08); color: var(--purple-primary);";
             let cardAccentClass = "order-card--pending";
             if (isShipped) { badgeStyle = "background: rgba(255, 20, 147, 0.1); color: var(--pink-accent);"; cardAccentClass = "order-card--shipped"; }
             if (isCancelled) { badgeStyle = "background: rgba(217, 56, 58, 0.1); color: #d9383a;"; cardAccentClass = "order-card--cancelled"; }
+            if (isRefunded) { badgeStyle = "background: rgba(42, 123, 106, 0.1); color: #2a7b6a;"; cardAccentClass = "order-card--refunded"; }
 
             const ordDate = order.created_at ? new Date(order.created_at).toLocaleString('en-IN', { dateStyle: 'short' }) : 'N/A';
             const ordTotalAmount = order.total_amount ? (typeof order.total_amount === 'number' ? formatCurrency(order.total_amount) : order.total_amount) : '₹0';
@@ -3235,7 +3238,7 @@ async function executeLiveOrderTrackingSearch() {
             const hoursElapsed = orderTimestamp ? (currentTimestamp - orderTimestamp) / (1000 * 60 * 60) : 999;
             
             const isWithinCancellationWindow = hoursElapsed < 24;
-            const isEligibleToCancel = isWithinCancellationWindow && !isShipped && !isCancelled;
+            const isEligibleToCancel = isWithinCancellationWindow && !isShipped && !isCancelled && !isRefunded;
 
             let cancellationControlMarkup = "";
             if (isEligibleToCancel) {
