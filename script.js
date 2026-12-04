@@ -729,13 +729,23 @@ function filterCatalog(passedSearchQuery) {
 
             // --- CRITERIA C: HIDE SOLD OUT OPTION CHECK ---
             const hideSoldOutCheckbox = document.getElementById('hideSoldOutCheckbox');
-            if (hideSoldOutCheckbox && hideSoldOutCheckbox.checked) {
-                const isSoldOut = product.badge && product.badge.toLowerCase() === 'sold out';
-                if (isSoldOut) return false;
+            const showroomHideSoldOutToggle = document.getElementById('showroomHideSoldOutToggle');
+            if ((hideSoldOutCheckbox && hideSoldOutCheckbox.checked) || (showroomHideSoldOutToggle && showroomHideSoldOutToggle.checked)) {
+                const liveInv = MASTER_LIVE_INVENTORY_CACHE[product.id];
+                const isOutOfStock = (liveInv && liveInv.stock <= 0) || (product.badge && product.badge.toLowerCase() === 'sold out');
+                if (isOutOfStock) return false;
             }
 
             return matchesCategoryTab && matchesSearchText;
         });
+
+        const sortSelectEl = document.getElementById('showroomCatalogSortSelect');
+        const sortMode = sortSelectEl ? sortSelectEl.value : 'default';
+        if (sortMode === 'price-asc') {
+            filteredResults.sort((a, b) => (parseFloat(a.price) || 0) - (parseFloat(b.price) || 0));
+        } else if (sortMode === 'price-desc') {
+            filteredResults.sort((a, b) => (parseFloat(b.price) || 0) - (parseFloat(a.price) || 0));
+        }
 
         // C. RENDERING CANVAS: Map your loaded items directly into your HTML grid
        if (filteredResults.length === 0) {
@@ -2621,6 +2631,13 @@ window.addEventListener('DOMContentLoaded', () => {
     const interactivePhoneBubble = document.getElementById("phoneFloatingBubble");
     if (interactivePhoneBubble) {
         interactivePhoneBubble.href = `tel:+${ANGEL_STORE_CONFIG?.CONCIERGE_CHANNELS?.WHATSAPP_PHONE_RAW || ''}`;
+        interactivePhoneBubble.style.position = 'fixed';
+        interactivePhoneBubble.style.zIndex = '3500';
+    }
+    const floatingWaEl = document.getElementById("whatsappFloatingBubble");
+    if (floatingWaEl) {
+        floatingWaEl.style.position = 'fixed';
+        floatingWaEl.style.zIndex = '3500';
     }
 
     const gridContainer = document.getElementById("trendingShowroomGridCanvas");
@@ -3272,9 +3289,26 @@ async function executeLiveOrderTrackingSearch() {
             if (isShipped) {
                 const partner = order.courier || 'Standard Logistics';
                 const trackingNum = order.tracking_number || 'N/A';
+                const partnerLower = String(partner).trim().toLowerCase();
+                const encodedWaybill = encodeURIComponent(String(trackingNum).trim());
+                let directTrackUrl = "";
+                if (trackingNum && trackingNum !== 'N/A') {
+                    if (partnerLower.includes('dtdc')) {
+                        directTrackUrl = `https://www.dtdc.in/tracking/tracking_results.asp?Ttype=awb_no&strAWBNo=${encodedWaybill}&submit=Track`;
+                    } else if (partnerLower.includes('delhivery')) {
+                        directTrackUrl = `https://www.delhivery.com/track/package/${encodedWaybill}`;
+                    } else if (partnerLower.includes('blue dart') || partnerLower.includes('bluedart')) {
+                        directTrackUrl = `https://www.bluedart.com/tracking/${encodedWaybill}`;
+                    }
+                }
+
+                const trackLinkMarkup = directTrackUrl
+                    ? `<a href="${directTrackUrl}" target="_blank" rel="noopener noreferrer" style="margin-left: 8px; color: var(--purple-primary, #202c55); font-weight: 700; text-decoration: underline; display: inline-flex; align-items: center; gap: 3px;" title="Track live on ${partner}">Track Live <i class="fas fa-external-link-alt" style="font-size: 0.65rem;"></i></a>`
+                    : '';
+
                 logisticsMetadataHTML = `
                     <div class="tracking-logistics-pill">
-                        <i class="fas fa-truck"></i> <span>${partner}: <strong>${trackingNum}</strong></span>
+                        <i class="fas fa-truck"></i> <span>${partner}: <strong>${trackingNum}</strong></span>${trackLinkMarkup}
                     </div>
                 `;
             }
@@ -3432,11 +3466,9 @@ const CAROUSEL_SLIDE_DURATION_MS = 5000;
 
 
 function initializeLuxuryBannerCarousel() {
-    const headerElement = document.getElementById('header');
     const track = document.getElementById('carouselSliderTrack');
-    if (headerElement && track) {
-        const headerHeight = headerElement.offsetHeight;
-        track.parentElement.parentElement.style.marginTop = `${headerHeight}px`;
+    if (track && track.parentElement && track.parentElement.parentElement) {
+        track.parentElement.parentElement.style.marginTop = '0px';
     }
 
     const indicatorsDock = document.getElementById('carouselIndicatorsDock');
@@ -3623,7 +3655,44 @@ function generateDynamicCatalogFilters() {
 // ANGEL JEWELLERY — CATALOG LEVEL VIEW SCREEN NAVIGATION ROUTERS
 // =========================================================================
 
-function selectShowroomCategoryFolder(targetCategoryName) {
+function renderShowroomSiblingCategoryPills(activeCategoryName) {
+    const pillsContainer = document.getElementById('showroomSiblingCategoryPills');
+    if (!pillsContainer || !Array.isArray(productDatabase) || productDatabase.length === 0) return;
+
+    const categoryCounts = {};
+    productDatabase.forEach(p => {
+        if (!p || !p.category) return;
+        const cleanCat = String(p.category).trim();
+        const lower = cleanCat.toLowerCase();
+        if (!cleanCat || lower === 'flash' || lower === 'flash vault') return;
+        categoryCounts[cleanCat] = (categoryCounts[cleanCat] || 0) + 1;
+    });
+
+    const categories = Object.keys(categoryCounts);
+    if (categories.length <= 1) {
+        pillsContainer.innerHTML = '';
+        return;
+    }
+
+    const activeLower = String(activeCategoryName || '').trim().toLowerCase();
+    pillsContainer.innerHTML = categories.map(catName => {
+        const isCurrent = catName.toLowerCase() === activeLower;
+        const safeCat = catName.replace(/'/g, "\'");
+        const btnStyle = isCurrent
+            ? "background: #202c55; color: #ffffff; border: 1px solid #202c55;"
+            : "background: #ffffff; color: #202c55; border: 1px solid #e8e8ef;";
+        return `
+            <button type="button"
+                    onclick="selectShowroomCategoryFolder('${safeCat}', true)"
+                    style="${btnStyle} padding: 6px 12px; border-radius: 20px; font-family: 'Montserrat', sans-serif; font-size: 0.68rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; cursor: pointer; transition: all 0.2s ease; display: inline-flex; align-items: center; gap: 5px;">
+                <span>${catName}</span>
+                <span style="opacity: 0.72; font-size: 0.62rem;">(${categoryCounts[catName]})</span>
+            </button>
+        `;
+    }).join('');
+}
+
+function selectShowroomCategoryFolder(targetCategoryName, isSiblingSwitch = false) {
     currentSelectedFilterCategoryKey = targetCategoryName;
 
     const foldersGrid = document.getElementById('jewelryCategoryFoldersGrid');
@@ -3631,6 +3700,7 @@ function selectShowroomCategoryFolder(targetCategoryName) {
     const productGridCanvas = document.getElementById('productGrid');
     const navHeader = document.getElementById('showroomNavigationHeader');
     const navTitle = document.getElementById('activeShowroomCategoryTitle');
+    const navCount = document.getElementById('activeShowroomCategoryCount');
 
     // 1. Hide the circles and reveal the product cards grid layer
     if (foldersGrid) foldersGrid.style.display = "none";
@@ -3641,10 +3711,17 @@ function selectShowroomCategoryFolder(targetCategoryName) {
     const parentSectionWrapper = productGridCanvas?.closest('.products-section');
     if (parentSectionWrapper) parentSectionWrapper.style.setProperty("display", "block", "important");
     
-    // 3. Dynamic layout updates: Pop up the subtitle and the navigation row together
+    // 3. Dynamic layout updates: Pop up subtitle, count, sibling category pills & back button
     if (navTitle) {
         navTitle.innerText = `${targetCategoryName} Collection`;
     }
+    if (navCount && Array.isArray(productDatabase)) {
+        const cleanTarget = String(targetCategoryName || '').trim().toLowerCase();
+        const countInCat = productDatabase.filter(p => String(p.category || '').trim().toLowerCase() === cleanTarget).length;
+        navCount.innerText = `${countInCat} Piece${countInCat === 1 ? '' : 's'} available`;
+    }
+    renderShowroomSiblingCategoryPills(targetCategoryName);
+
     if (navHeader) {
         navHeader.style.setProperty("display", "flex", "important");
     }
@@ -3653,12 +3730,12 @@ function selectShowroomCategoryFolder(targetCategoryName) {
         filterCatalog();
     }
 
-    // NOTE: scroll to where the cards actually are (productGridCanvas / its
-    // section wrapper), not to #catalog — keeps this correct regardless of
-    // where .products-section sits in the page relative to #catalog.
-    const scrollAnchor = parentSectionWrapper || productGridCanvas;
-    if (scrollAnchor) {
-        window.scrollTo({ top: scrollAnchor.offsetTop - 20, behavior: 'smooth' });
+    // Smoothly align into view without jumping when switching between sibling category pills
+    const catalogSection = document.getElementById('catalog');
+    const scrollTarget = isSiblingSwitch ? catalogSection : (parentSectionWrapper || catalogSection);
+    if (scrollTarget) {
+        const targetTop = scrollTarget.getBoundingClientRect().top + window.scrollY - 84;
+        window.scrollTo({ top: Math.max(0, targetTop), behavior: 'smooth' });
     }
 }
 
@@ -3690,7 +3767,8 @@ function returnToMainShowroomFolders() {
 
     const scrollAnchor = document.getElementById('catalog');
     if (scrollAnchor) {
-        window.scrollTo({ top: scrollAnchor.offsetTop - 20, behavior: 'smooth' });
+        const targetTop = scrollAnchor.getBoundingClientRect().top + window.scrollY - 84;
+        window.scrollTo({ top: Math.max(0, targetTop), behavior: 'smooth' });
     }
 }
 
@@ -4412,144 +4490,131 @@ function toggleFaqAccordionUnit(headerElement) {
 // =========================================================================
 
 let flashVaultCurrentPage = 0;
+let everydayVaultMaxPriceFilter = 'all';
+const FLASH_VAULT_ITEMS_PER_PAGE = 10;
 
-const FLASH_VAULT_ITEMS_PER_PAGE = 6; 
+function setEverydayVaultPriceFilter(maxPriceVal) {
+    everydayVaultMaxPriceFilter = maxPriceVal;
+    flashVaultCurrentPage = 0;
 
-
-function renderFlashVaultShowroom() {
-    let section = document.getElementById('flashVaultSection');
-    
-    // 1. If it's missing or stuck inside the cart drawer layout, build it cleanly right above catalog section
-    if (!section || section.parentElement.id === "cartDrawer") {
-        if(section) section.remove(); // Safely remove any incorrectly placed container
-        
-        console.log("🏗️ Injecting Flash Vault container cleanly above the catalog grid tracker...");
-        section = document.createElement('section');
-        section.id = 'flashVaultSection';
-        section.style.cssText = "max-width: 1200px; margin: 40px auto; padding: 40px 20px; background: #fafafa; border-radius: 8px; margin:8px 8px 8px 25px; border: 2px dashed #ff1493; font-family: 'Montserrat', sans-serif; display: block !important;";
-        
-        section.innerHTML = `
-            <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #e8e8ef; padding-bottom: 20px; margin-bottom: 30px; flex-wrap: wrap; gap: 15px;">
-                <div style="text-align: left;">
-                    <span style="font-size: 0.65rem; background: #202c55; color: #fff; padding: 4px 10px; font-weight: 700; letter-spacing: 1.5px; border-radius: 2px; text-transform: uppercase;">⚡ Limited Stock</span>
-                    <h2 style="color: #202c55; font-size: 1.4rem; font-weight: 600; margin: 8px 0 0 0; text-transform: uppercase; letter-spacing: 0.5px;">Pick Any Item @ ₹350</h2>
-                    <p style="margin: 3px 0 0 0; font-size: 0.78rem; color: #777;">Single piece earrings & small trinkets. Once sold, it will be gone!</p>
-                    <div id="flashVaultCountdownBadge" class="section-countdown-badge" style="margin-top: 10px;"></div>
-                </div>
-                <div style="background: #ffffff; border: 1px solid #e8e8ef; padding: 8px 16px; border-radius: 4px; font-size: 0.75rem; font-weight: 700; color: #ff1493; letter-spacing: 0.5px;">
-                    PRICE FOR ANY PIECE: <span style="font-size: 1rem; color: #202c55;">₹350</span>
-                </div>
-            </div>
-            
-            <div id="flashVaultGrid" class="responsive-flash-vault-grid"></div>
-            
-            <div id="flashVaultPagination" style="display: flex; justify-content: center; align-items: center; gap: 15px; margin-top: 30px;"></div>
-        `;
-
-        // Inject the CSS Media Query rules into the page head automatically if they don't exist
-        if (!document.getElementById('flashVaultResponsiveStyles')) {
-            const styleTag = document.createElement('style');
-            styleTag.id = 'flashVaultResponsiveStyles';
-            styleTag.innerHTML = `
-                /* Desktop Layout: Fits as many columns as possible (min 160px per card) */
-                .responsive-flash-vault-grid {
-                    display: grid;
-                    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
-                    gap: 15px;
-                }
-                
-                /* Mobile Layout Check (Screens under 768px wide): FORCES EXACTLY 2 COLUMNS */
-                @media (max-width: 768px) {
-                    .responsive-flash-vault-grid {
-                        grid-template-columns: repeat(2, 1fr) !important;
-                        gap: 12px !important;
-                    }
-                }
-            `;
-            document.head.appendChild(styleTag);
-        }
-
-        const trendingTarget = document.getElementById('trendingSection');
-        if (trendingTarget) {
-            // ➔ THE TRENDING RELOCATION FIX: Injects the Flash Vault cleanly AFTER the trending carousel
-            trendingTarget.parentNode.insertBefore(section, trendingTarget.nextSibling);
+    document.querySelectorAll('#vaultBudgetFilterPills .vault-price-pill').forEach(btn => {
+        const btnVal = btn.getAttribute('data-max-price');
+        const isSelected = String(btnVal) === String(maxPriceVal);
+        btn.classList.toggle('is-active', isSelected);
+        if (isSelected) {
+            btn.style.background = '#202c55';
+            btn.style.color = '#ffffff';
+            btn.style.borderColor = '#202c55';
         } else {
-            const catalogTarget = document.getElementById('catalog');
-            if (catalogTarget) {
-                catalogTarget.parentNode.insertBefore(section, catalogTarget.nextSibling);
-            } else {
-                document.body.appendChild(section);
-            }
-        }    
-    }
-
-    const grid = document.getElementById('flashVaultGrid');
-    const paginationDock = document.getElementById('flashVaultPagination');
-    if (!grid) return;
-
-    // 2. Filter dataset — only real products tagged Flash / Flash Vault
-    const vaultPool = productDatabase.filter(p => {
-        if (!p || !p.category) return false;
-        const catLower = String(p.category).trim().toLowerCase();
-        return catLower === 'flash vault' || catLower === 'flash';
+            btn.style.background = '#ffffff';
+            btn.style.color = '#202c55';
+            btn.style.borderColor = '#dfd7c2';
+        }
     });
 
-    // No real flash items yet — hide the section entirely rather than
-    // show fake placeholder data pretending to be real inventory. Tag a
-    // product's category as "Flash" or "Flash Vault" in the admin panel
-    // and this section reappears automatically on the next render.
-    if (vaultPool.length === 0) {
+    renderFlashVaultShowroom();
+}
+
+function renderFlashVaultShowroom() {
+    const section = document.getElementById('flashVaultSection');
+    const grid = document.getElementById('flashVaultGrid');
+    const paginationDock = document.getElementById('flashVaultPagination');
+    if (!section || !grid) return;
+
+    const baseVaultPool = (productDatabase || []).filter(p => {
+        if (!p || !p.category) return false;
+        const catLower = String(p.category).trim().toLowerCase();
+        return catLower === 'flash vault' || catLower === 'flash' || catLower === 'everyday vault' || catLower === 'accessories';
+    });
+
+    if (baseVaultPool.length === 0) {
         section.style.display = 'none';
         grid.innerHTML = '';
         if (paginationDock) paginationDock.innerHTML = '';
         return;
     }
+
+    const filteredPool = baseVaultPool.filter(p => {
+        if (everydayVaultMaxPriceFilter === 'all') return true;
+        const cap = parseFloat(everydayVaultMaxPriceFilter);
+        const itemPrice = parseFloat(p.price) || 0;
+        return Number.isFinite(cap) ? itemPrice <= cap : true;
+    });
+
     section.style.display = 'block';
 
-    const totalPages = Math.ceil(vaultPool.length / FLASH_VAULT_ITEMS_PER_PAGE);
+    if (filteredPool.length === 0) {
+        grid.innerHTML = `<div style="grid-column: 1 / -1; text-align: center; padding: 28px 12px; color: #6e6d7a; font-size: 0.82rem;">No vault pieces under ₹${everydayVaultMaxPriceFilter} right now. Try "All Prices".</div>`;
+        if (paginationDock) paginationDock.innerHTML = '';
+        return;
+    }
+
+    const totalPages = Math.ceil(filteredPool.length / FLASH_VAULT_ITEMS_PER_PAGE);
+    if (flashVaultCurrentPage >= totalPages) flashVaultCurrentPage = 0;
     const sliceStart = flashVaultCurrentPage * FLASH_VAULT_ITEMS_PER_PAGE;
-    const activePageSlice = vaultPool.slice(sliceStart, sliceStart + FLASH_VAULT_ITEMS_PER_PAGE);
+    const activePageSlice = filteredPool.slice(sliceStart, sliceStart + FLASH_VAULT_ITEMS_PER_PAGE);
 
-    // 3. Render cards dynamically
     grid.innerHTML = activePageSlice.map(item => {
-        const liveInventory = MASTER_LIVE_INVENTORY_CACHE[item.id] || { stock: 1, status: 'available' };
-        const isClaimed = liveInventory.stock <= 0 || liveInventory.status === 'sold';
-        const safeTitle = item.title.replace(/'/g, "\\'");
+        const liveInventory = MASTER_LIVE_INVENTORY_CACHE[item.id] || { stock: parseInt(item.stock) || 0, status: 'available' };
+        const isClaimed = liveInventory.stock <= 0 || liveInventory.status === 'sold' || (item.badge && item.badge.toLowerCase() === 'sold out');
+        const safeTitle = (item.title || '').replace(/'/g, "\'");
+        const currentPriceValue = typeof item.price === 'number' ? item.price : parseFloat(item.price) || 0;
+        const rawOrigPrice = item.originalPrice || item.original_price || 0;
+        const originalPriceValue = rawOrigPrice ? (parseFloat(rawOrigPrice) || 0) : 0;
 
-        // Admin Edit Inline Controls mirrored perfectly from the primary filter catalog engine
+        const isLowStock = !isClaimed && liveInventory.stock > 0 && liveInventory.stock <= 2;
+        const stockFlagHTML = isLowStock
+            ? `<span class="angel-card-stock-flag"><i class="fas fa-fire"></i> Only ${liveInventory.stock} left</span>`
+            : '';
+
         return `
-            <div class="angel-card angel-card--flash ${isClaimed ? 'is-disabled' : ''}" onclick="openQuickViewShield(${item.id})">
-                
-
+            <div class="angel-card ${isClaimed ? 'is-disabled' : ''}" onclick="openQuickViewShield(${item.id})" style="background: #ffffff; border: 1px solid #ece6d8;">
                 <div class="angel-card-media">
-                    <img src="${item.image}" loading="lazy" decoding="async" alt="${item.title}">
-                    ${isClaimed ? `<div class="angel-card-soldout-scrim">🔒 Sold Out</div>` : ''}
+                    <img src="${item.image || 'assets/placeholder.png'}" loading="lazy" decoding="async" alt="${item.title || 'Vault piece'}" onerror="this.src='assets/placeholder.png'">
+                    <span class="angel-card-badge" style="background: #202c55; color: #fff;">Vault Pick</span>
+                    ${isClaimed ? `<div class="angel-card-soldout-scrim">Restocking Soon</div>` : ''}
                 </div>
                 <div class="angel-card-body">
+                    <p class="angel-card-eyebrow">${item.category || 'Accessory'}</p>
                     <h4 class="angel-card-title">${item.title}</h4>
+                    ${buildProductRatingRowHTML(item.id)}
+                    ${stockFlagHTML}
+                    ${buildCardPriceRowHTML(currentPriceValue, originalPriceValue)}
                     ${isClaimed ? `
-                        <button disabled class="angel-card-cta is-sold-out">Sold Out</button>
+                        <button disabled class="angel-card-cta is-sold-out">Restocking Soon</button>
                     ` : `
-                        <button class="angel-card-cta" onclick="event.stopPropagation(); addToCartEngine(${item.id}, '${safeTitle}')">
-                            <i class="fas fa-shopping-bag" style="font-size: 0.62rem;"></i> Add to Bag
+                        <button class="angel-card-cta" onclick="event.stopPropagation(); handleCatalogCardAddToCart(${item.id}, '${safeTitle}')">
+                            <i class="fas fa-shopping-bag" style="font-size: 0.65rem;"></i> Add to Bag
                         </button>
                     `}
                 </div>
-                <span class="angel-card-price-tag">₹350</span>
             </div>
         `;
     }).join('');
 
+    if (!paginationDock) return;
     if (totalPages <= 1) {
         paginationDock.innerHTML = "";
         return;
     }
 
     paginationDock.innerHTML = `
-        <button ${flashVaultCurrentPage === 0 ? 'disabled' : ''} onclick="shiftFlashVaultPage(-1)" style="padding: 5px 12px; font-size: 0.7rem; font-weight: 700; border: 1px solid #e8e8ef; background: #fff; border-radius: 4px; cursor: pointer; opacity: ${flashVaultCurrentPage === 0 ? '0.4' : '1'};"><i class="fas fa-chevron-left"></i></button>
+        <button ${flashVaultCurrentPage === 0 ? 'disabled' : ''} onclick="shiftFlashVaultPage(-1)" style="padding: 6px 12px; font-size: 0.72rem; font-weight: 700; border: 1px solid #dfd7c2; background: #fff; color: #202c55; border-radius: 6px; cursor: pointer; opacity: ${flashVaultCurrentPage === 0 ? '0.4' : '1'};"><i class="fas fa-chevron-left"></i></button>
         <span style="font-size: 0.72rem; font-weight: 600; color: #555;">Page ${flashVaultCurrentPage + 1} of ${totalPages}</span>
-        <button ${flashVaultCurrentPage === totalPages - 1 ? 'disabled' : ''} onclick="shiftFlashVaultPage(1)" style="padding: 5px 12px; font-size: 0.7rem; font-weight: 700; border: 1px solid #e8e8ef; background: #fff; border-radius: 4px; cursor: pointer; opacity: ${flashVaultCurrentPage === totalPages - 1 ? '0.4' : '1'};"><i class="fas fa-chevron-right"></i></button>
+        <button ${flashVaultCurrentPage === totalPages - 1 ? 'disabled' : ''} onclick="shiftFlashVaultPage(1)" style="padding: 6px 12px; font-size: 0.72rem; font-weight: 700; border: 1px solid #dfd7c2; background: #fff; color: #202c55; border-radius: 6px; cursor: pointer; opacity: ${flashVaultCurrentPage === totalPages - 1 ? '0.4' : '1'};"><i class="fas fa-chevron-right"></i></button>
     `;
+}
+
+function shiftFlashVaultPage(directionOrPage) {
+    if (directionOrPage === -1) {
+        if (flashVaultCurrentPage > 0) flashVaultCurrentPage--;
+    } else if (directionOrPage === 1) {
+        flashVaultCurrentPage++;
+    } else {
+        const pageIndex = parseInt(directionOrPage);
+        if (!isNaN(pageIndex)) flashVaultCurrentPage = pageIndex;
+    }
+    renderFlashVaultShowroom();
 }
 
 const STYLE_CLUSTER_KEYWORD_ALIASES = {

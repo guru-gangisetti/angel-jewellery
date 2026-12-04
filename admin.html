@@ -308,8 +308,18 @@
                 overflow-x: auto !important;
                 -webkit-overflow-scrolling: touch !important;
             }
+            #adminFestivalConsoleOverlay .festival-form-card {
+                max-height: none !important;
+                overflow-y: visible !important;
+                padding: 16px 14px !important;
+            }
             #adminFestivalConsoleOverlay #festivalProductPickerList {
-                max-height: 140px !important;
+                max-height: none !important;
+                overflow-y: visible !important;
+            }
+            #adminFestivalConsoleOverlay #adminFestivalTableContainer {
+                max-height: none !important;
+                overflow-y: visible !important;
             }
             #adminPromoConsoleOverlay .admin-modal-panel,
             #adminFestivalConsoleOverlay .admin-modal-panel,
@@ -660,8 +670,7 @@
 
     </style>
 </head>
-
-<body style="display: none;">
+<body style="display: none">
 
     <!-- AUTHENTICATION SCREEN -->
     <div id="adminLoginScreen" class="admin-login-wrapper">
@@ -1297,7 +1306,7 @@
                         </p>
                     </div>
 
-                    <div style="background: #fdfdfd; border: 1px solid #e8e8ef; border-radius: 6px; padding: 18px; box-sizing: border-box; height: fit-content; max-height: 68vh; overflow-y: auto;">
+                    <div class="festival-form-card" style="background: #fdfdfd; border: 1px solid #e8e8ef; border-radius: 8px; padding: 18px; box-sizing: border-box; height: fit-content;">
                         <h4 id="festivalFormHeading" style="margin: 0 0 14px 0; font-size: 0.75rem; text-transform: uppercase; color: #8a8da0; letter-spacing: 0.8px; font-weight: 700;">Schedule New Festival</h4>
 
                         <form id="adminFestivalCreatorForm" onsubmit="handleAdminFestivalFormSubmit(event)" style="display: flex; flex-direction: column; gap: 12px; text-align: left;">
@@ -1512,6 +1521,23 @@
                 <p style="font-size: 0.68rem; color: #aaa; margin-top: 12px; line-height: 1.5;">
                     <i class="fas fa-info-circle"></i> Deleting a review removes it immediately from your homepage Client Diaries marquee and updates product star ratings.
                 </p>
+            </div>
+        </div>
+
+        <!-- 13. PRINTABLE PACKING SLIP / SHIPPING LABEL MODAL -->
+        <div id="adminPackingSlipModal" class="admin-modal-overlay">
+            <div class="admin-modal-panel" style="max-width: 540px !important; padding: 0 !important; overflow: hidden !important;">
+                <div class="admin-modal-header-bar" style="background: var(--purple-primary);">
+                    <h3><i class="fas fa-receipt" style="color: #cca43b;"></i> Packing Slip & Shipping Label</h3>
+                    <i class="fas fa-times close-btn" onclick="closeAdminPackingSlipModal()"></i>
+                </div>
+                <div id="adminPackingSlipBody" style="padding: 24px; background: #ffffff; color: #111116; font-family: 'Montserrat', sans-serif;"></div>
+                <div style="padding: 14px 24px; background: #fafafa; border-top: 1px solid #e8e8ef; display: flex; justify-content: flex-end; gap: 10px;">
+                    <button type="button" onclick="closeAdminPackingSlipModal()" style="background: #ffffff; color: #6e6d7a; border: 1px solid #e8e8ef; padding: 9px 16px; border-radius: 6px; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; cursor: pointer;">Close</button>
+                    <button type="button" onclick="printAdminPackingSlip()" style="background: var(--purple-primary); color: #ffffff; border: none; padding: 9px 18px; border-radius: 6px; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;">
+                        <i class="fas fa-print"></i> Print Slip
+                    </button>
+                </div>
             </div>
         </div>
 

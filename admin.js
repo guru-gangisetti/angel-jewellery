@@ -2031,8 +2031,7 @@ function renderTabularSpreadsheetAdminOrders(datasetArray) {
 
                         const itemsSummary = (order.order_items || '').split(',').map(i => i.trim()).join(' | ');
 
-                        const clientMessage = `Hello ${ordClientName},\n\nYour Angel Jewellery order (Ref: ${ordPaymentId}) status update! ✨`;
-                        const whatsappUpdateLink = `https://wa.me/${ordPhone}?text=${encodeURIComponent(clientMessage)}`;
+                        const whatsappUpdateLink = buildOrderWhatsAppLink(order);
 
                         const inlineShipActionHTML = !isShipped 
                             ? `<button class="table-action-mini-pill table-action-mini-pill--primary" onclick="revealCourierAllocationPanel('${ordPaymentId}')"><i class="fas fa-shipping-fast"></i> Ship</button>`
@@ -2066,7 +2065,8 @@ function renderTabularSpreadsheetAdminOrders(datasetArray) {
                                 <td class="order-td-actions">
                                     <div class="order-td-actions-row">
                                         <button class="table-action-mini-pill" onclick="copyShippingLabelToClipboard('${safeName}', '${safePhone}', '${safeAddress}', this)" title="Copy Tag"><i class="far fa-copy"></i></button>
-                                        <a href="${whatsappUpdateLink}" target="_blank" class="table-action-mini-pill table-action-mini-pill--chat"><i class="fab fa-whatsapp"></i> Ping</a>
+                                        <button type="button" class="table-action-mini-pill" onclick="openAdminPackingSlipModal('${ordPaymentId}')" title="Print Packing Slip"><i class="fas fa-print"></i></button>
+                                        <a href="${whatsappUpdateLink}" target="_blank" class="table-action-mini-pill table-action-mini-pill--chat"><i class="fab fa-whatsapp"></i> ${isShipped ? 'Tracking' : 'Ping'}</a>
                                         <div id="shipped-action-slot-${ordPaymentId}" style="display:contents;">${inlineShipActionHTML}</div>
                                     </div>
 
@@ -2249,12 +2249,12 @@ function renderSegregatedAdminOrders() {
             if (isCancelled) { badgeStyle = "background: rgba(217, 56, 58, 0.1); color: #d9383a;"; cardAccentClass = "order-card--cancelled"; }
             if (isRefunded) { badgeStyle = "background: rgba(42, 123, 106, 0.1); color: #2a7b6a;"; cardAccentClass = "order-card--refunded"; }
 
-            const clientMessage = `Hello ${ordClientName},\n\nRegarding your Angel Jewellery order portfolio update...`;
-            const whatsappUpdateLink = `https://wa.me/${ordPhone}?text=${encodeURIComponent(clientMessage)}`;
+            const whatsappUpdateLink = buildOrderWhatsAppLink(order);
+            const chatLabel = isShipped ? 'Send Tracking' : 'Chat';
 
             const chatButtonHTML = `
-                <a href="${whatsappUpdateLink}" target="_blank" class="order-action-btn order-action-btn--chat" title="WhatsApp Client">
-                    <i class="fab fa-whatsapp"></i> Chat
+                <a href="${whatsappUpdateLink}" target="_blank" class="order-action-btn order-action-btn--chat" title="${isShipped ? 'Send Courier & Tracking on WhatsApp' : 'WhatsApp Client'}">
+                    <i class="fab fa-whatsapp"></i> ${chatLabel}
                 </a>
             `;
 
@@ -2358,6 +2358,9 @@ function renderSegregatedAdminOrders() {
                         <div class="order-card-actions">
                             <button onclick="copyShippingLabelToClipboard('${safeName}', '${safePhone}', '${safeAddress}', this)" class="order-action-btn order-action-btn--ghost" title="Copy Address Tag">
                                 <i class="far fa-copy"></i> Label
+                            </button>
+                            <button type="button" onclick="openAdminPackingSlipModal('${ordPaymentId}')" class="order-action-btn order-action-btn--ghost" title="Print Packing Slip">
+                                <i class="fas fa-print"></i> Slip
                             </button>
                             
                             <a href="tel:${ordPhone}" class="order-action-btn order-action-btn--outline" title="Call Client">
@@ -2464,19 +2467,94 @@ async function updateShippingStatus(paymentId, btn) {
     }
 }
 
+function extractProductStorageImageUrls(product) {
+    const urls = new Set();
+    if (!product) return urls;
+
+    const addIfValid = (u) => {
+        if (typeof u === 'string' && u.trim() && u.trim() !== 'assets/placeholder.png') {
+            urls.add(u.trim());
+        }
+    };
+
+    addIfValid(product.image);
+    if (Array.isArray(product.gallery_media)) {
+        product.gallery_media.forEach(m => addIfValid(m && m.url));
+    }
+    if (Array.isArray(product.product_variants)) {
+        product.product_variants.forEach(v => {
+            addIfValid(v.image_url);
+            addIfValid(v.image);
+            if (Array.isArray(v.gallery_media)) {
+                v.gallery_media.forEach(m => addIfValid(m && m.url));
+            }
+        });
+    }
+    return urls;
+}
+
+function collectOtherReferencedImageUrls(deletedProductId) {
+    const usedUrls = new Set();
+    (productDatabase || []).forEach(p => {
+        if (!p || parseInt(p.id) === parseInt(deletedProductId)) return;
+        extractProductStorageImageUrls(p).forEach(u => usedUrls.add(u));
+    });
+    (carouselRegistryCache || []).forEach(slide => {
+        if (slide && typeof slide.image_url === 'string' && slide.image_url.trim()) {
+            usedUrls.add(slide.image_url.trim());
+        }
+    });
+    return usedUrls;
+}
+
+async function cleanupUnusedProductStorageImages(sbUrl, sbKey, authToken, candidateUrls, stillUsedUrls) {
+    const publicPrefix = `${sbUrl}/storage/v1/object/public/product-images/`;
+    const objectPathsToDelete = [];
+
+    candidateUrls.forEach(url => {
+        if (stillUsedUrls.has(url)) return;
+        if (!url.startsWith(publicPrefix)) return;
+        const rawPath = decodeURIComponent(url.slice(publicPrefix.length).split('?')[0]);
+        if (rawPath) objectPathsToDelete.push(rawPath);
+    });
+
+    for (const objectPath of objectPathsToDelete) {
+        try {
+            const encodedPath = objectPath.split('/').map(seg => encodeURIComponent(seg)).join('/');
+            const delRes = await fetch(`${sbUrl}/storage/v1/object/product-images/${encodedPath}`, {
+                method: 'DELETE',
+                headers: {
+                    'apikey': sbKey,
+                    'Authorization': `Bearer ${authToken}`
+                }
+            });
+            if (!delRes.ok) {
+                console.warn(`⚠️ Storage cleanup skipped for "${objectPath}" (status ${delRes.status}).`);
+            }
+        } catch (storageErr) {
+            console.warn(`⚠️ Storage cleanup error for "${objectPath}":`, storageErr);
+        }
+    }
+}
+
 async function executeAdminItemDeletionPipeline(event, productId, productTitle) {
     if (event) event.stopPropagation();
     
-    const userFinalConfirmation = confirm(`⚠️ DANGER ZONE: Are you entirely sure you want to permanently delete "${productTitle}" (ID: #${productId}) and all its variants from Supabase?\n\nThis action cannot be undone.`);
+    const userFinalConfirmation = confirm(`⚠️ PERMANENT DELETE: Are you sure you want to permanently delete "${productTitle}" (ID: #${productId}), its variants, and any unused product images from Supabase?\n\nThis action cannot be undone.`);
     if (!userFinalConfirmation) return;
 
     const sbUrl = ANGEL_STORE_CONFIG.DATABASE.SUPABASE_URL;
     const sbKey = ANGEL_STORE_CONFIG.DATABASE.SUPABASE_ANON_KEY;
+    const authToken = getCurrentAdminAccessToken();
     const authHeaders = {
         'apikey': sbKey,
-        'Authorization': `Bearer ${getCurrentAdminAccessToken()}`,
+        'Authorization': `Bearer ${authToken}`,
         'Content-Type': 'application/json'
     };
+
+    const targetProduct = (productDatabase || []).find(p => parseInt(p.id) === parseInt(productId));
+    const candidateImageUrls = extractProductStorageImageUrls(targetProduct);
+    const stillUsedImageUrls = collectOtherReferencedImageUrls(productId);
 
     try {
         // Delete child variants first to avoid foreign-key constraint errors if cascade isn't enabled
@@ -2491,8 +2569,11 @@ async function executeAdminItemDeletionPipeline(event, productId, productTitle) 
         });
 
         if (!networkResponse.ok) throw new Error(`Supabase returned status code: ${networkResponse.status}`);
+
+        // Clean up product-images bucket objects no longer referenced by other items/banners
+        await cleanupUnusedProductStorageImages(sbUrl, sbKey, authToken, candidateImageUrls, stillUsedImageUrls);
         
-        alert(`✨ Successfully Deleted! "${productTitle}" has been cleanly scrubbed.`);
+        alert(`✨ Permanently Deleted! "${productTitle}" and unused storage files have been removed.`);
         if (MASTER_LIVE_INVENTORY_CACHE[productId]) delete MASTER_LIVE_INVENTORY_CACHE[productId];
         await loadProductDatabaseEngine();
         if (typeof renderInventoryTable === 'function') renderInventoryTable();
@@ -3593,4 +3674,148 @@ async function openAdminReviewsConsoleOverlay(event) {
 function closeAdminReviewsConsoleOverlay() {
     const overlay = document.getElementById('adminReviewsConsoleOverlay');
     if (overlay) overlay.style.display = 'none';
+}
+
+
+function buildCourierTrackingUrl(courierName, waybillNo) {
+    const c = String(courierName || '').trim().toLowerCase();
+    const wb = encodeURIComponent(String(waybillNo || '').trim());
+    if (!wb || wb === 'N%2FA') return '';
+    if (c.includes('dtdc')) return `https://www.dtdc.in/tracking/tracking_results.asp?Ttype=awb_no&strAWBNo=${wb}&submit=Track`;
+    if (c.includes('delhivery')) return `https://www.delhivery.com/track/package/${wb}`;
+    if (c.includes('blue dart') || c.includes('bluedart')) return `https://www.bluedart.com/tracking/${wb}`;
+    return '';
+}
+
+function buildOrderWhatsAppLink(order) {
+    const ordPhone = String(order.phone || '').replace(/[^0-9]/g, '');
+    const ordClientName = order.customer_name || 'Customer';
+    const ordPaymentId = order.payment_id || 'N/A';
+    const isShipped = String(order.status || '').trim().toLowerCase() === 'shipped';
+
+    if (isShipped) {
+        const courier = order.Courier || order.courier || 'Courier Partner';
+        const waybill = order['Tracking Number'] || order.tracking_number || 'N/A';
+        const trackUrl = buildCourierTrackingUrl(courier, waybill);
+        let msg = `Hello ${ordClientName} ✨
+
+Good news! Your *Angel Jewellery* order (Ref: *${ordPaymentId}*) has been shipped.
+
+`;
+        msg += `🚚 *Courier Partner:* ${courier}
+`;
+        msg += `📦 *Tracking / Waybill No:* \`${waybill}\`
+`;
+        if (trackUrl) {
+            msg += `🔗 *Track Live:* ${trackUrl}
+`;
+        }
+        msg += `
+Thank you for shopping with Angel Jewellery!`;
+        return `https://wa.me/${ordPhone}?text=${encodeURIComponent(msg)}`;
+    }
+
+    const clientMessage = `Hello ${ordClientName},
+
+Your Angel Jewellery order (Ref: ${ordPaymentId}) status update! ✨`;
+    return `https://wa.me/${ordPhone}?text=${encodeURIComponent(clientMessage)}`;
+}
+
+function openAdminPackingSlipModal(paymentId) {
+    const order = (adminOrdersCache || []).find(o => String(o.payment_id) === String(paymentId));
+    const modal = document.getElementById('adminPackingSlipModal');
+    const bodyEl = document.getElementById('adminPackingSlipBody');
+    if (!order || !modal || !bodyEl) return;
+
+    const escapeHtml = str => String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const itemNames = String(order.order_items || '').split(',').map(s => s.trim()).filter(Boolean);
+    const itemImgs = String(order.order_images || '').split(',').map(s => s.trim());
+    const ordTotal = typeof order.total_amount === 'number' ? formatCurrency(order.total_amount) : (order.total_amount || '₹0');
+
+    const rowsHtml = itemNames.map((itemStr, idx) => {
+        let title = itemStr;
+        let qty = '1';
+        const m = itemStr.match(/\(x(\d+)\)/);
+        if (m) {
+            title = itemStr.replace(m[0], '').trim();
+            qty = m[1];
+        }
+        const imgSrc = itemImgs[idx] || 'assets/placeholder.png';
+        return `
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; padding:8px 0; border-bottom:1px dashed #e8e8ef;">
+                <div style="display:flex; align-items:center; gap:10px; min-width:0;">
+                    <img src="${escapeHtml(imgSrc)}" onerror="this.src='assets/placeholder.png'" style="width:36px; height:36px; object-fit:cover; border-radius:4px; border:1px solid #e8e8ef; flex-shrink:0;">
+                    <span style="font-size:0.8rem; font-weight:600; color:#111116;">${escapeHtml(title)}</span>
+                </div>
+                <span style="font-size:0.78rem; font-weight:700; color:#202c55; white-space:nowrap;">×${escapeHtml(qty)}</span>
+            </div>
+        `;
+    }).join('');
+
+    bodyEl.innerHTML = `
+        <div style="border:2px solid #202c55; border-radius:8px; padding:18px; background:#ffffff;">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; border-bottom:1px solid #e8e8ef; padding-bottom:12px; margin-bottom:14px;">
+                <div>
+                    <div style="font-size:1.05rem; font-weight:800; color:#202c55; letter-spacing:1px;">ANGEL JEWELLERY</div>
+                    <div style="font-size:0.66rem; font-weight:700; color:#8a8da0; text-transform:uppercase; letter-spacing:0.6px;">Dispatch & Packing Slip • Hyderabad</div>
+                </div>
+                <div style="text-align:right; font-size:0.72rem; color:#4a4a5a;">
+                    <div><strong>Ref:</strong> #${escapeHtml(order.payment_id || 'N/A')}</div>
+                    <div>${escapeHtml(order.Date || '')}</div>
+                </div>
+            </div>
+
+            <div style="background:#fafafa; border:1px solid #e8e8ef; border-radius:6px; padding:12px; margin-bottom:14px;">
+                <div style="font-size:0.64rem; font-weight:700; text-transform:uppercase; color:#8a8da0; margin-bottom:4px;">Deliver To</div>
+                <div style="font-size:0.95rem; font-weight:700; color:#111116;">${escapeHtml(order.customer_name || 'Customer')}</div>
+                <div style="font-size:0.8rem; font-weight:600; color:#202c55; margin:2px 0 6px;">📞 +91 ${escapeHtml(String(order.phone || '').replace(/^91/, ''))}</div>
+                <div style="font-size:0.8rem; color:#333; line-height:1.45;">${escapeHtml(order.address || '')}</div>
+            </div>
+
+            <div style="margin-bottom:14px;">
+                <div style="font-size:0.64rem; font-weight:700; text-transform:uppercase; color:#8a8da0; margin-bottom:4px;">Items to Pack</div>
+                ${rowsHtml}
+            </div>
+
+            <div style="display:flex; justify-content:space-between; align-items:center; padding-top:10px; border-top:1px solid #e8e8ef; font-size:0.85rem; font-weight:700; color:#202c55;">
+                <span>Order Total (${escapeHtml(order.status || 'Paid')})</span>
+                <span>${escapeHtml(ordTotal)}</span>
+            </div>
+        </div>
+    `;
+
+    modal.style.setProperty('display', 'flex', 'important');
+    document.body.style.overflow = 'hidden';
+}
+
+function closeAdminPackingSlipModal() {
+    const modal = document.getElementById('adminPackingSlipModal');
+    if (modal) {
+        modal.style.setProperty('display', 'none', 'important');
+        document.body.style.overflow = '';
+    }
+}
+
+function printAdminPackingSlip() {
+    const slipHtml = document.getElementById('adminPackingSlipBody')?.innerHTML;
+    if (!slipHtml) return;
+    const printWin = window.open('', '_blank', 'width=520,height=680');
+    if (!printWin) {
+        alert("Please allow pop-ups in your browser to print the packing slip.");
+        return;
+    }
+    printWin.document.write(`
+        <!DOCTYPE html>
+        <html>
+        <head>
+            <title>Packing Slip — Angel Jewellery</title>
+            <style>
+                body { font-family: 'Montserrat', Arial, sans-serif; margin: 20px; color: #111116; }
+                @media print { body { margin: 0; } }
+            </style>
+        </head>
+        <body>${slipHtml}<script>window.onload=function(){window.print();}<\/script></body>
+        </html>
+    `);
+    printWin.document.close();
 }
