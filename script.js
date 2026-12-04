@@ -2194,6 +2194,7 @@ function openQuickViewShield(id) {
                 
                 const variantStock = matchedVariant.stock !== undefined ? matchedVariant.stock : (matchedVariant.stock_level || 0);
                 updateTopRightScarcityBadge(variantStock);
+                updateQuickViewAvailabilityAndRestockUI(product, variantStock);
 
                 // Update thumbnail gallery and main media frame for selected color
                 renderQuickViewGallery(product);
@@ -2230,6 +2231,11 @@ function openQuickViewShield(id) {
             addToCartEngine(product.id); 
         };
     }
+
+    window.currentQuickViewProduct = product;
+    updateProductDeepLinkUrl(product.id);
+    updateQuickViewAvailabilityAndRestockUI(product, currentStock);
+    renderQuickViewProductReviews(product.id);
 
     renderQuickViewGallery(product);
     renderQuickViewPairingRecommendations(product);
@@ -2366,6 +2372,8 @@ window.addEventListener('popstate', function() {
 function closeQuickViewShield() {
     const modalShield = document.getElementById('quickviewModalShield');
     if (modalShield) modalShield.style.display = "none";
+    window.currentQuickViewProduct = null;
+    updateProductDeepLinkUrl(null);
     angelModalConsumeHistory();
 }
 
@@ -5841,6 +5849,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (typeof renderRecentlyViewedSection === 'function') renderRecentlyViewedSection();
     if (typeof loadActiveFestivalShowcase === 'function') loadActiveFestivalShowcase();
     if (typeof renderShopByBodyPartSection === 'function') renderShopByBodyPartSection();
+    if (typeof openProductFromUrlParam === 'function') openProductFromUrlParam();
 });
 
 function applyMaintenanceModeState() {
@@ -5898,4 +5907,223 @@ function renderDynamicAnnouncementRibbon() {
 
     loop1.innerHTML = markup;
     loop2.innerHTML = markup;
+}
+
+
+
+// =========================================================================
+// GLOBAL SEARCH MODAL (Across All Collections)
+// =========================================================================
+function openGlobalSearchModal(event) {
+    if (event) event.preventDefault();
+    const overlay = document.getElementById('globalSearchModalOverlay');
+    const input = document.getElementById('globalSearchModalInput');
+    if (!overlay) return;
+    overlay.style.display = 'flex';
+    if (input) {
+        input.value = '';
+        runGlobalCatalogSearch('');
+        setTimeout(() => input.focus(), 60);
+    }
+    angelModalPushHistory(forceCloseGlobalSearchModal);
+}
+
+function forceCloseGlobalSearchModal() {
+    const overlay = document.getElementById('globalSearchModalOverlay');
+    if (overlay && overlay.style.display !== 'none') {
+        overlay.style.display = 'none';
+    }
+}
+
+function closeGlobalSearchModal() {
+    forceCloseGlobalSearchModal();
+    angelModalConsumeHistory();
+}
+
+function runGlobalCatalogSearch(rawQuery) {
+    const listEl = document.getElementById('globalSearchResultsList');
+    const metaEl = document.getElementById('globalSearchResultsMeta');
+    if (!listEl) return;
+
+    const q = String(rawQuery || '').trim().toLowerCase();
+    const pool = Array.isArray(productDatabase) ? productDatabase : [];
+
+    const matches = q === ''
+        ? pool.slice(0, 8)
+        : pool.filter(p => getProductSearchableText(p).includes(q));
+
+    if (metaEl) {
+        metaEl.innerText = q === ''
+            ? `Featured pieces (${pool.length} total in catalog)`
+            : `${matches.length} matching piece${matches.length === 1 ? '' : 's'} for "${rawQuery.trim()}"`;
+    }
+
+    if (matches.length === 0) {
+        listEl.innerHTML = `<div style="grid-column: 1 / -1; text-align: center; padding: 30px 10px; color: #8a8da0; font-size: 0.82rem;">No jewellery matched "${String(rawQuery).replace(/</g, '&lt;')}". Try searching by category or style (e.g. Choker, Jhumka, Antique).</div>`;
+        return;
+    }
+
+    const escapeHtml = s => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    listEl.innerHTML = matches.slice(0, 24).map(p => {
+        const sell = typeof p.price === 'number' ? p.price : parseFloat(p.price) || 0;
+        return `
+            <div onclick="closeGlobalSearchModal(); setTimeout(() => openQuickViewShield(${p.id}), 120);" style="display: flex; align-items: center; gap: 10px; padding: 8px; border: 1px solid #e8e8ef; border-radius: 8px; background: #ffffff; cursor: pointer; text-align: left;">
+                <img src="${p.image || 'assets/placeholder.png'}" onerror="this.src='assets/placeholder.png'" style="width: 52px; height: 52px; object-fit: cover; border-radius: 6px; flex-shrink: 0;">
+                <div style="min-width: 0; flex: 1;">
+                    <div style="font-size: 0.58rem; font-weight: 700; text-transform: uppercase; color: #ff1493;">${escapeHtml(p.category || 'Collection')}</div>
+                    <div style="font-size: 0.78rem; font-weight: 600; color: #111116; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escapeHtml(p.title)}</div>
+                    <div style="font-size: 0.8rem; font-weight: 700; color: #202c55; margin-top: 2px;">${formatCurrency(sell)}</div>
+                </div>
+            </div>
+        `;
+    }).join('');
+}
+
+// =========================================================================
+// SHAREABLE PRODUCT DEEP-LINKS (?product=ID)
+// =========================================================================
+function updateProductDeepLinkUrl(productId) {
+    try {
+        const url = new URL(window.location.href);
+        if (productId) url.searchParams.set('product', String(productId));
+        else url.searchParams.delete('product');
+        window.history.replaceState(window.history.state, '', url.toString());
+    } catch (e) { /* ignore */ }
+}
+
+function openProductFromUrlParam() {
+    try {
+        const params = new URLSearchParams(window.location.search);
+        const prodId = parseInt(params.get('product'));
+        if (Number.isFinite(prodId) && prodId > 0) {
+            openQuickViewShield(prodId);
+        }
+    } catch (e) { /* ignore */ }
+}
+
+function buildCurrentProductShareUrl() {
+    const prod = window.currentQuickViewProduct;
+    const url = new URL(window.location.origin + window.location.pathname);
+    if (prod && prod.id) url.searchParams.set('product', String(prod.id));
+    return url.toString();
+}
+
+function copyCurrentProductShareLink() {
+    const shareUrl = buildCurrentProductShareUrl();
+    const btn = document.getElementById('qvCopyLinkBtn');
+    navigator.clipboard.writeText(shareUrl).then(() => {
+        if (!btn) return;
+        const orig = btn.innerHTML;
+        btn.innerHTML = `<i class="fas fa-check" style="color:#2a7b6a;"></i> <span>Copied!</span>`;
+        setTimeout(() => { btn.innerHTML = orig; }, 1800);
+    }).catch(() => {});
+}
+
+function shareCurrentProductOnWhatsApp() {
+    const prod = window.currentQuickViewProduct;
+    if (!prod) return;
+    const shareUrl = buildCurrentProductShareUrl();
+    const priceVal = window.activeVariantSelection ? window.activeVariantSelection.price : prod.price;
+    const text = `Check out *${prod.title}* (${formatCurrency(parseFloat(priceVal) || 0)}) on Angel Jewellery ✨
+${shareUrl}`;
+    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank');
+}
+
+// =========================================================================
+// BACK-IN-STOCK WHATSAPP RESTOCK ALERT & QUICK VIEW VERIFIED REVIEWS
+// =========================================================================
+function updateQuickViewAvailabilityAndRestockUI(product, stockCount) {
+    const qvBtn = document.getElementById('qvAddToCartBtn');
+    const restockBox = document.getElementById('qvRestockAlertBox');
+    const numericStock = parseInt(stockCount) || 0;
+
+    if (numericStock <= 0) {
+        if (qvBtn) {
+            qvBtn.disabled = true;
+            qvBtn.innerHTML = `<i class="fas fa-hourglass-start"></i> Restocking Soon`;
+            qvBtn.style.background = '#e1e1e6';
+            qvBtn.style.color = '#8e8e9f';
+            qvBtn.style.cursor = 'not-allowed';
+        }
+        if (restockBox) {
+            const colorSuffix = (window.activeVariantSelection && window.activeVariantSelection.color_name && window.activeVariantSelection.color_name !== 'Standard')
+                ? ` (${window.activeVariantSelection.color_name})`
+                : '';
+            const waBase = ANGEL_STORE_CONFIG?.CONCIERGE_CHANNELS?.WHATSAPP_LINK_URI || 'https://wa.me/919160133199';
+            const reqText = `Hello Angel Jewellery! Please notify me on WhatsApp when *${product.title}${colorSuffix}* (ID #${product.id}) is back in stock ✨`;
+            restockBox.style.display = 'block';
+            restockBox.innerHTML = `
+                <div style="font-size: 0.72rem; font-weight: 700; color: #202c55; margin-bottom: 4px;">Want this piece when it's restocked?</div>
+                <div style="font-size: 0.7rem; color: #6e6d7a; margin-bottom: 8px;">Tap below to send a 1-click WhatsApp restock alert so we can message you first.</div>
+                <a href="${waBase}?text=${encodeURIComponent(reqText)}" target="_blank" rel="noopener noreferrer" style="display: inline-flex; align-items: center; gap: 6px; background: #25d366; color: #ffffff; padding: 7px 13px; border-radius: 5px; font-size: 0.7rem; font-weight: 700; text-decoration: none; text-transform: uppercase; letter-spacing: 0.4px;">
+                    <i class="fab fa-whatsapp"></i> Notify Me on WhatsApp
+                </a>
+            `;
+        }
+    } else {
+        if (qvBtn) {
+            qvBtn.disabled = false;
+            qvBtn.innerHTML = `<i class="fas fa-shopping-cart"></i> Add To Cart`;
+            qvBtn.style.background = 'var(--purple-primary, #202c55)';
+            qvBtn.style.color = '#ffffff';
+            qvBtn.style.cursor = 'pointer';
+        }
+        if (restockBox) {
+            restockBox.style.display = 'none';
+            restockBox.innerHTML = '';
+        }
+    }
+}
+
+async function renderQuickViewProductReviews(productId) {
+    const container = document.getElementById('qvProductReviewsSection');
+    if (!container) return;
+
+    const sbUrl = ANGEL_STORE_CONFIG?.DATABASE?.SUPABASE_URL;
+    const sbKey = ANGEL_STORE_CONFIG?.DATABASE?.SUPABASE_ANON_KEY;
+    if (!sbUrl || !sbKey) {
+        container.style.display = 'none';
+        return;
+    }
+
+    try {
+        const res = await fetch(`${sbUrl}/rest/v1/Feedback?product_id=eq.${productId}&select=name,rating,review,created_at&order=created_at.desc&limit=3`, {
+            headers: { 'apikey': sbKey, 'Authorization': `Bearer ${sbKey}` }
+        });
+        if (!res.ok) {
+            container.style.display = 'none';
+            return;
+        }
+        const reviews = await res.json();
+        if (!Array.isArray(reviews) || reviews.length === 0) {
+            container.style.display = 'none';
+            container.innerHTML = '';
+            return;
+        }
+
+        const escapeHtml = s => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        container.style.display = 'block';
+        container.innerHTML = `
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                <span style="font-size: 0.68rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.8px; color: #202c55;">Verified Client Reviews (${reviews.length})</span>
+                <button type="button" onclick="closeQuickViewShield(); openCustomerFeedbackModal(null, ${productId});" style="background: none; border: none; color: #ff1493; font-size: 0.66rem; font-weight: 700; cursor: pointer; text-decoration: underline;">+ Add Review</button>
+            </div>
+            <div style="display: flex; flex-direction: column; gap: 8px; max-height: 150px; overflow-y: auto;">
+                ${reviews.map(r => {
+                    const stars = '★'.repeat(Math.max(1, Math.min(5, parseInt(r.rating) || 5)));
+                    return `
+                        <div style="background: #fafafa; border: 1px solid #e8e8ef; border-radius: 6px; padding: 8px 10px;">
+                            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 3px;">
+                                <span style="font-size: 0.7rem; font-weight: 700; color: #202c55;">${escapeHtml(r.name || 'Verified Buyer')}</span>
+                                <span style="color: #cca43b; font-size: 0.72rem;">${stars}</span>
+                            </div>
+                            <p style="margin: 0; font-size: 0.72rem; color: #4a4a5a; line-height: 1.4;">"${escapeHtml(r.review || '')}"</p>
+                        </div>
+                    `;
+                }).join('')}
+            </div>
+        `;
+    } catch (e) {
+        container.style.display = 'none';
+    }
 }
