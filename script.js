@@ -1476,7 +1476,7 @@ function addToCartEngine(productId) {
     // Close modal views safely if it was open, otherwise leave the storefront intact
     const modalShield = document.getElementById('quickviewModalShield');
     if (modalShield && modalShield.style.display !== 'none') {
-        modalShield.style.display = "none";
+        closeQuickViewShield();
     }
     window.activeVariantSelection = null; 
 }
@@ -2383,8 +2383,9 @@ function closeQuickViewShield() {
     const modalShield = document.getElementById('quickviewModalShield');
     if (modalShield) modalShield.style.display = "none";
     window.currentQuickViewProduct = null;
-    updateProductDeepLinkUrl(null);
     angelModalConsumeHistory();
+    updateProductDeepLinkUrl(null);
+    setTimeout(() => updateProductDeepLinkUrl(null), 60);
 }
 
 
@@ -3762,6 +3763,7 @@ function selectShowroomCategoryFolder(targetCategoryName, isSiblingSwitch = fals
 
 function returnToMainShowroomFolders() {
     currentSelectedFilterCategoryKey = "all";
+    if (typeof updateProductDeepLinkUrl === 'function') updateProductDeepLinkUrl(null);
 
     const foldersGrid = document.getElementById('jewelryCategoryFoldersGrid');
     const productGridCanvas = document.getElementById('productGrid');
@@ -4882,32 +4884,7 @@ function closeStylePortfolioModal() {
 }
 
 
-function shiftFlashVaultPage(directionOrPage) {
-    // 1. Fallback initialization for current page tracking if not declared globally
-    if (typeof flashVaultCurrentPage === 'undefined') {
-        window.flashVaultCurrentPage = 0;
-    }
-    
-    // 2. Determine the target page calculation sequence
-    if (directionOrPage === -1) {
-        if (flashVaultCurrentPage > 0) flashVaultCurrentPage--;
-    } else if (directionOrPage === 1) {
-        flashVaultCurrentPage++;
-    } else {
-        // If a direct page index was passed (0-indexed matching your collection array)
-        const pageIndex = parseInt(directionOrPage);
-        if (!isNaN(pageIndex)) {
-            flashVaultCurrentPage = pageIndex;
-        }
-    }
 
-    // 3. ➔ THE FIX: Call your actual rendering engine function
-    if (typeof renderFlashVaultShowroom === 'function') {
-        renderFlashVaultShowroom();
-    } else {
-        console.warn("Flash Vault rendering function 'renderFlashVaultShowroom' not detected.");
-    }
-}
 
 // Global modal overlay backdrop click tracking dismissals
 
