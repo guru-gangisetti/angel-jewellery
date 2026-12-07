@@ -2218,6 +2218,16 @@ function openQuickViewShield(id) {
     if (descContainer) {
         descContainer.innerText = product.description ? product.description.trim() : "Handcrafted with premium materials. This elegant curation reflects unparalleled luxury and design precision."; 
     }
+    const specPlatingEl = document.getElementById('qvSpecPlating');
+    const specSizeEl = document.getElementById('qvSpecSize');
+    if (specPlatingEl) {
+        const styleTone = product.style ? `${product.style} Finish` : 'Anti-Tarnish Polish';
+        specPlatingEl.innerText = styleTone;
+    }
+    if (specSizeEl) {
+        const catLower = String(product.category || '').toLowerCase();
+        specSizeEl.innerText = catLower.includes('bangle') || catLower.includes('ring') ? 'Select / Standard Fit' : 'Standard Adjustable';
+    }
 
     const fallbackStock = parseInt(product.stock) || 0; 
     const currentStock = window.activeVariantSelection ? (window.activeVariantSelection.stock !== undefined ? window.activeVariantSelection.stock : window.activeVariantSelection.stock_level) : fallbackStock;
@@ -2625,7 +2635,7 @@ window.addEventListener('DOMContentLoaded', () => {
 
     // Hydrate footer context contact anchors automatically
     const footerPhoneAnchor = document.getElementById("footerPhoneLink");
-    const footerWhatsappSocialAnchor = document.getElementById("footerWhatsappSocial");
+    const footerWhatsappSocialAnchor = document.getElementById("footerWhatsappSocial") || document.getElementById("footerWorkspaceWhatsapp");
 
     if (footerPhoneAnchor) {
         footerPhoneAnchor.href = `tel:+${ANGEL_STORE_CONFIG?.CONCIERGE_CHANNELS?.WHATSAPP_PHONE_RAW || ''}`;
@@ -2976,7 +2986,7 @@ async function initiateRazorpayPaymentProcess(event) {
     localStorage.setItem('angel_customer_address', address);
 
     const paymentOptions = {
-        "key": ANGEL_STORE_CONFIG.PAYMENT_GATEWAY.RAZORPAY_KEY_ID, 
+        "key": (typeof ANGEL_STORE_CONFIG !== "undefined" && ANGEL_STORE_CONFIG?.PAYMENT_GATEWAY?.RAZORPAY_KEY_ID) || "rzp_live_U59esQVCczGNqf", 
         "amount": globalPayableAmountInPaise, 
         "currency": ANGEL_STORE_CONFIG.PAYMENT_GATEWAY.CURRENCY_CODE,
         "name": ANGEL_STORE_CONFIG.PAYMENT_GATEWAY.MERCHANT_NAME,
@@ -2987,6 +2997,7 @@ async function initiateRazorpayPaymentProcess(event) {
             const invoiceOverlay = document.getElementById('invoiceOverlayScreen');
             if (invoiceOverlay) {
                 invoiceOverlay.style.setProperty('display', 'none', 'important'); // Hide invoice instantly
+                if (typeof angelModalConsumeHistory === 'function') angelModalConsumeHistory();
             }
             
             const luxuryLoader = document.getElementById('luxuryPaymentLoaderOverlay');
@@ -3119,7 +3130,8 @@ function executePostPaidWhatsAppDispatch(paymentId, name, phone, address) {
         if (document.getElementById('customerAddress')) document.getElementById('customerAddress').value = "";
         
         updateCartUI();
-        closeInvoiceScreen(); 
+        const invElAfterPay = document.getElementById('invoiceOverlayScreen');
+        if (invElAfterPay && invElAfterPay.style.display !== 'none') closeInvoiceScreen();
 
         // Clear the transition loading mask
         const luxuryLoader = document.getElementById('luxuryPaymentLoaderOverlay');
