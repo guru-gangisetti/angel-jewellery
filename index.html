@@ -34,6 +34,45 @@
       }
     }
     </script>
+    <style id="angelMobileMenuToggleFix">
+        .mobile-toggle {
+            display: none;
+            align-items: center;
+            justify-content: center;
+            color: #202c55;
+            font-size: 1.15rem;
+            cursor: pointer;
+            padding: 4px 6px;
+            flex-shrink: 0;
+        }
+        @media (max-width: 768px) {
+            #header .nav-container {
+                gap: 6px;
+                padding-left: 10px;
+                padding-right: 10px;
+            }
+            #header .brand-typography-title {
+                font-size: 0.92rem;
+                letter-spacing: 0.4px;
+                white-space: nowrap;
+            }
+            #header .nav-icons {
+                display: flex !important;
+                align-items: center !important;
+                gap: 8px !important;
+                flex-shrink: 0 !important;
+            }
+            #header .mobile-toggle {
+                display: inline-flex !important;
+                visibility: visible !important;
+                opacity: 1 !important;
+                color: #202c55 !important;
+                font-size: 1.15rem !important;
+                padding: 4px 2px 4px 4px !important;
+                margin-left: 0 !important;
+            }
+        }
+    </style>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600;700&family=Cinzel:wght@400;500;600;700&display=swap" rel="stylesheet">
