@@ -1268,8 +1268,14 @@ function shareReferralViaWhatsApp() {
 // shown here is exactly what gets charged, via getEffectiveLineUnitPrice().
 // =========================================================================
 
-const COMPLETE_THE_LOOK_DISCOUNT_PERCENT = 10;
+const DEFAULT_COMPLETE_THE_LOOK_DISCOUNT_PERCENT = 10;
 const COMPLETE_THE_LOOK_MAX_SUGGESTIONS = 5;
+
+function getCompleteTheLookDiscountPercent() {
+    const raw = getStoreSettingValue('complete_the_look_discount_percent', '');
+    const parsed = parseFloat(raw);
+    return (!isNaN(parsed) && parsed >= 0 && parsed <= 90) ? parsed : DEFAULT_COMPLETE_THE_LOOK_DISCOUNT_PERCENT;
+}
 
 const COMPLETE_THE_LOOK_COMPLEMENT_MAP = [
     { has: 'neck', wants: ['earring'] },
@@ -1349,7 +1355,7 @@ function renderCartCompleteTheLookSuggestion() {
 
     container.innerHTML = `
         <div class="complete-look-suggestion">
-            <div class="complete-look-header"><i class="fas fa-sparkles"></i> Complete The Look <span class="complete-look-discount-pill">${COMPLETE_THE_LOOK_DISCOUNT_PERCENT}% OFF</span></div>
+            <div class="complete-look-header"><i class="fas fa-sparkles"></i> Complete The Look <span class="complete-look-discount-pill">${getCompleteTheLookDiscountPercent()}% OFF</span></div>
             <div class="complete-look-list">
                 ${finalSuggestions.map(buildCompleteLookItemRowHTML).join('')}
             </div>
@@ -1359,7 +1365,8 @@ function renderCartCompleteTheLookSuggestion() {
 
 function buildCompleteLookItemRowHTML(suggestion) {
     const basePrice = typeof suggestion.price === 'number' ? suggestion.price : parseFloat(suggestion.price) || 0;
-    const discountedPrice = basePrice * (1 - COMPLETE_THE_LOOK_DISCOUNT_PERCENT / 100);
+    const ctlPct = getCompleteTheLookDiscountPercent();
+    const discountedPrice = basePrice * (1 - ctlPct / 100);
 
     return `
         <div class="complete-look-body">
@@ -1391,7 +1398,7 @@ function addCompleteTheLookSuggestionToCart(productId) {
 
     const justAddedLine = shoppingCart.find(item => item.id === productId);
     if (justAddedLine) {
-        justAddedLine.bundleDiscountPercent = COMPLETE_THE_LOOK_DISCOUNT_PERCENT;
+        justAddedLine.bundleDiscountPercent = getCompleteTheLookDiscountPercent();
     }
 
     updateCartUI();
@@ -2986,12 +2993,13 @@ async function initiateRazorpayPaymentProcess(event) {
     localStorage.setItem('angel_customer_phone', phone);
     localStorage.setItem('angel_customer_address', address);
 
+    const dynCfg = getDynamicStoreConfig();
     const paymentOptions = {
-        "key": (typeof ANGEL_STORE_CONFIG !== "undefined" && ANGEL_STORE_CONFIG?.PAYMENT_GATEWAY?.RAZORPAY_KEY_ID) || "rzp_live_U59esQVCczGNqf", 
+        "key": dynCfg.razorpayKeyId, 
         "amount": globalPayableAmountInPaise, 
-        "currency": ANGEL_STORE_CONFIG.PAYMENT_GATEWAY.CURRENCY_CODE,
-        "name": ANGEL_STORE_CONFIG.PAYMENT_GATEWAY.MERCHANT_NAME,
-        "description": "Angel Jewellery Checkout Window",
+        "currency": dynCfg.currencyCode,
+        "name": dynCfg.merchantName,
+        "description": `${dynCfg.merchantName} Checkout Window`,
         "image": "angel-logo-new.webp", 
         "handler": function (transactionResponse) {
             // ➔ THE CRITICAL FLASH FIX: Immediately mask the screen
@@ -3016,7 +3024,7 @@ async function initiateRazorpayPaymentProcess(event) {
             "contact": phone
         },
         "theme": {
-            "color": ANGEL_STORE_CONFIG.PAYMENT_GATEWAY.THEME_HEX_COLOR 
+            "color": dynCfg.themeHexColor 
         }
     };
 
@@ -3076,7 +3084,7 @@ function executePostPaidWhatsAppDispatch(paymentId, name, phone, address) {
     messageText += `📍 *Delivery Address:* \n${address}\n\n`;
     messageText += `💬 _Payment token validated. Please share to generate courier delivery slip profiles._`;
 
-    const generatedLink = `${ANGEL_STORE_CONFIG?.CONCIERGE_CHANNELS?.WHATSAPP_LINK_URI || '#'}?text=${encodeURIComponent(messageText)}`;
+    const generatedLink = `${getDynamicStoreConfig().whatsappLinkUri}?text=${encodeURIComponent(messageText)}`;
     
     document.getElementById('confWhatsAppBtn').onclick = () => {
         window.open(generatedLink, '_blank');
@@ -3839,6 +3847,65 @@ function getBadgeCustomStyles(badgeText) {
 // ENABLED if the table doesn't exist yet or a key hasn't been saved, so
 // nothing breaks before the admin panel is used for the first time.
 // =========================================================================
+
+function getStoreSettingValue(settingKey, fallbackValue) {
+    if (typeof SITE_SETTINGS_CACHE !== 'undefined' && SITE_SETTINGS_CACHE && SITE_SETTINGS_CACHE[settingKey] !== undefined && SITE_SETTINGS_CACHE[settingKey] !== null && String(SITE_SETTINGS_CACHE[settingKey]).trim() !== '') {
+        return String(SITE_SETTINGS_CACHE[settingKey]).trim();
+    }
+    return fallbackValue;
+}
+
+function getDynamicStoreConfig() {
+    const cfg = (typeof ANGEL_STORE_CONFIG !== 'undefined') ? ANGEL_STORE_CONFIG : {};
+    const phoneRaw = getStoreSettingValue('whatsapp_phone_raw', cfg?.CONCIERGE_CHANNELS?.WHATSAPP_PHONE_RAW || '919160133199');
+    const digitsOnly = phoneRaw.replace(/[^0-9]/g, '');
+    const formattedPhone = getStoreSettingValue('store_phone_display', digitsOnly.length === 12 && digitsOnly.startsWith('91')
+        ? `+91 ${digitsOnly.slice(2, 6)} ${digitsOnly.slice(6, 9)} ${digitsOnly.slice(9)}`
+        : `+${digitsOnly}`);
+
+    return {
+        razorpayKeyId: getStoreSettingValue('razorpay_key_id', cfg?.PAYMENT_GATEWAY?.RAZORPAY_KEY_ID || ''),
+        currencyCode: getStoreSettingValue('currency_code', cfg?.PAYMENT_GATEWAY?.CURRENCY_CODE || 'INR'),
+        merchantName: getStoreSettingValue('merchant_name', cfg?.PAYMENT_GATEWAY?.MERCHANT_NAME || 'Angel Jewellery'),
+        themeHexColor: getStoreSettingValue('theme_hex_color', cfg?.PAYMENT_GATEWAY?.THEME_HEX_COLOR || '#202c55'),
+        whatsappPhoneRaw: digitsOnly,
+        whatsappLinkUri: getStoreSettingValue('whatsapp_link_uri', digitsOnly ? `https://wa.me/${digitsOnly}` : (cfg?.CONCIERGE_CHANNELS?.WHATSAPP_LINK_URI || 'https://wa.me/919160133199')),
+        phoneDisplay: formattedPhone,
+        instagramUrl: getStoreSettingValue('instagram_url', 'https://www.instagram.com/angeljewelleryofficial?igsh=djNuZzlwMGY5NzBl')
+    };
+}
+
+function applyDynamicStoreContactBindings() {
+    const dyn = getDynamicStoreConfig();
+    const waBubble = document.getElementById("whatsappFloatingBubble");
+    if (waBubble) {
+        waBubble.href = `${dyn.whatsappLinkUri}?text=${encodeURIComponent("Hello Angel Jewellery!")}`;
+    }
+    const footerPhoneAnchor = document.getElementById("footerPhoneLink");
+    if (footerPhoneAnchor) {
+        footerPhoneAnchor.href = `tel:+${dyn.whatsappPhoneRaw}`;
+    }
+    const footerPhoneText = document.getElementById("footerPhoneText");
+    if (footerPhoneText) {
+        footerPhoneText.textContent = dyn.phoneDisplay;
+    }
+    const footerWhatsappSocialAnchor = document.getElementById("footerWhatsappSocial") || document.getElementById("footerWorkspaceWhatsapp");
+    if (footerWhatsappSocialAnchor) {
+        const footerWelcomeMessage = "Hello Angel Jewellery! I am looking for details from your footer section links.";
+        footerWhatsappSocialAnchor.href = `${dyn.whatsappLinkUri}?text=${encodeURIComponent(footerWelcomeMessage)}`;
+    }
+    const interactivePhoneBubble = document.getElementById("phoneFloatingBubble");
+    if (interactivePhoneBubble) {
+        interactivePhoneBubble.href = `tel:+${dyn.whatsappPhoneRaw}`;
+        const bubbleSpan = interactivePhoneBubble.querySelector('.bubble-phone-number');
+        if (bubbleSpan) bubbleSpan.textContent = dyn.phoneDisplay;
+    }
+    if (dyn.instagramUrl) {
+        document.querySelectorAll('a[href*="instagram.com"]').forEach(anchor => {
+            anchor.href = dyn.instagramUrl;
+        });
+    }
+}
 
 function getShippingConfig() {
     const thresholdSetting = SITE_SETTINGS_CACHE.free_shipping_threshold;
@@ -5091,21 +5158,28 @@ function executeCheckoutShippingCalculationPipeline() {
         calculatedDistanceInKilometers = 490;
     }
 
+    const localFee = parseFloat(getStoreSettingValue('shipping_tier_local_fee', '50'));
+    const regionalFee = parseFloat(getStoreSettingValue('shipping_tier_regional_fee', '100'));
+    const nationalFee = parseFloat(getStoreSettingValue('shipping_tier_national_fee', '150'));
+    const resolvedLocalFee = !isNaN(localFee) && localFee >= 0 ? localFee : 50;
+    const resolvedRegionalFee = !isNaN(regionalFee) && regionalFee >= 0 ? regionalFee : 100;
+    const resolvedNationalFee = !isNaN(nationalFee) && nationalFee >= 0 ? nationalFee : 150;
+
     // TARIFF COST EVALUATION RANGE ENGINE
     if (calculatedDistanceInKilometers <= 200) {
-        currentCalculatedShippingFeeValue = 50;
+        currentCalculatedShippingFeeValue = resolvedLocalFee;
         msgNode.style.color = "#2a7b6a";
-        msgNode.innerHTML = `✅ Distance: ~${calculatedDistanceInKilometers} km | Shipping Fee: <strong>₹50</strong> applied.`;
+        msgNode.innerHTML = `✅ Distance: ~${calculatedDistanceInKilometers} km | Shipping Fee: <strong>₹${resolvedLocalFee}</strong> applied.`;
         userShippingZipCodeVerified = true;
     } else if (calculatedDistanceInKilometers > 200 && calculatedDistanceInKilometers <= 500) {
-        currentCalculatedShippingFeeValue = 100;
+        currentCalculatedShippingFeeValue = resolvedRegionalFee;
         msgNode.style.color = "#2a7b6a";
-        msgNode.innerHTML = `✅ Distance: ~${calculatedDistanceInKilometers} km | Shipping Fee: <strong>₹100</strong> applied.`;
+        msgNode.innerHTML = `✅ Distance: ~${calculatedDistanceInKilometers} km | Shipping Fee: <strong>₹${resolvedRegionalFee}</strong> applied.`;
         userShippingZipCodeVerified = true;
     } else {
-        currentCalculatedShippingFeeValue = 150;
+        currentCalculatedShippingFeeValue = resolvedNationalFee;
         msgNode.style.color = "#202c55";
-        msgNode.innerHTML = `✈️ Long Distance Delivery | Shipping Fee: <strong>₹150</strong> applied.`;
+        msgNode.innerHTML = `✈️ Long Distance Delivery | Shipping Fee: <strong>₹${resolvedNationalFee}</strong> applied.`;
         userShippingZipCodeVerified = true;
     }
 
@@ -5817,7 +5891,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     ]);
     loadLiveCouponDatabaseEngine();
 
-    // Apply dynamic announcement ribbon items & maintenance mode banner from Supabase settings
+    // Apply dynamic store settings, announcement ribbon items & maintenance mode banner from Supabase
+   applyDynamicStoreContactBindings();
    renderDynamicAnnouncementRibbon();
    applyMaintenanceModeState();
 
@@ -6038,7 +6113,7 @@ function updateQuickViewAvailabilityAndRestockUI(product, stockCount) {
             const colorSuffix = (window.activeVariantSelection && window.activeVariantSelection.color_name && window.activeVariantSelection.color_name !== 'Standard')
                 ? ` (${window.activeVariantSelection.color_name})`
                 : '';
-            const waBase = ANGEL_STORE_CONFIG?.CONCIERGE_CHANNELS?.WHATSAPP_LINK_URI || 'https://wa.me/919160133199';
+            const waBase = getDynamicStoreConfig().whatsappLinkUri;
             const reqText = `Hello Angel Jewellery! Please notify me on WhatsApp when *${product.title}${colorSuffix}* (ID #${product.id}) is back in stock ✨`;
             restockBox.style.display = 'block';
             restockBox.innerHTML = `

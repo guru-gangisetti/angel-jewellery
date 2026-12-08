@@ -1037,18 +1037,126 @@ function closeAdminSpinWheelConsoleOverlay() {
 }
 
 // =========================================================================
-// STORE SETTINGS MODULE (shipping threshold & fee) — reuses the same
-// SiteSettings key/value table as the feature toggles, just with numeric
-// values instead of booleans.
+// MASTER STORE CONFIGURATION MODULE (Payment Gateway, WhatsApp/Phone,
+// Branding & Shipping Rules) — stored in Supabase SiteSettings table so
+// admins can update any setting live without redeploying code.
 // =========================================================================
 
+function ensureFullStoreConfigFieldsInjected() {
+    const form = document.getElementById('storeShippingSettingsForm') || document.querySelector('#storeSettingsOverlay form');
+    if (!form || document.getElementById('storeConfigExtendedFieldsGroup')) return;
+
+    const cfg = (typeof ANGEL_STORE_CONFIG !== 'undefined') ? ANGEL_STORE_CONFIG : {};
+    const wrapper = document.createElement('div');
+    wrapper.id = 'storeConfigExtendedFieldsGroup';
+    wrapper.style.cssText = 'display: flex; flex-direction: column; gap: 14px; margin-top: 14px; padding-top: 16px; border-top: 1px dashed #e8e8ef;';
+    wrapper.innerHTML = `
+        <div style="font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.8px; color: #cca43b;">
+            <i class="fas fa-credit-card"></i> Payment Gateway (Razorpay)
+        </div>
+        <div>
+            <label style="display:block; font-size:0.72rem; font-weight:700; text-transform:uppercase; color:var(--purple-primary); margin-bottom:5px;">Razorpay Key ID (Test or Live)</label>
+            <input type="text" id="storeRazorpayKeyIdInput" placeholder="${cfg?.PAYMENT_GATEWAY?.RAZORPAY_KEY_ID || 'rzp_live_...'}" style="width:100%; height:40px; padding:0 12px; border:1px solid #e8e8ef; border-radius:4px; font-family:monospace; font-size:0.85rem; box-sizing:border-box;">
+            <small style="display:block; margin-top:4px; font-size:0.68rem; color:#8a8da0;">Public Key ID only (never enter your Razorpay Secret Key here).</small>
+        </div>
+        <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+            <div>
+                <label style="display:block; font-size:0.72rem; font-weight:700; text-transform:uppercase; color:var(--purple-primary); margin-bottom:5px;">Merchant Name</label>
+                <input type="text" id="storeMerchantNameInput" placeholder="${cfg?.PAYMENT_GATEWAY?.MERCHANT_NAME || 'Angel Jewellery'}" style="width:100%; height:40px; padding:0 12px; border:1px solid #e8e8ef; border-radius:4px; font-size:0.85rem; box-sizing:border-box;">
+            </div>
+            <div>
+                <label style="display:block; font-size:0.72rem; font-weight:700; text-transform:uppercase; color:var(--purple-primary); margin-bottom:5px;">Currency & Theme Color</label>
+                <div style="display:flex; gap:6px;">
+                    <input type="text" id="storeCurrencyCodeInput" maxlength="5" placeholder="${cfg?.PAYMENT_GATEWAY?.CURRENCY_CODE || 'INR'}" style="width:65px; height:40px; padding:0 8px; border:1px solid #e8e8ef; border-radius:4px; font-family:monospace; font-size:0.82rem; text-transform:uppercase; box-sizing:border-box;">
+                    <input type="text" id="storeThemeHexColorInput" placeholder="${cfg?.PAYMENT_GATEWAY?.THEME_HEX_COLOR || '#202c55'}" style="flex:1; height:40px; padding:0 10px; border:1px solid #e8e8ef; border-radius:4px; font-family:monospace; font-size:0.82rem; box-sizing:border-box;">
+                </div>
+            </div>
+        </div>
+
+        <div style="font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.8px; color: #cca43b; margin-top: 6px;">
+            <i class="fab fa-whatsapp"></i> Concierge & Support Contact
+        </div>
+        <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+            <div>
+                <label style="display:block; font-size:0.72rem; font-weight:700; text-transform:uppercase; color:var(--purple-primary); margin-bottom:5px;">WhatsApp Number (with 91)</label>
+                <input type="text" id="storeWhatsappPhoneRawInput" placeholder="${cfg?.CONCIERGE_CHANNELS?.WHATSAPP_PHONE_RAW || '919160133199'}" style="width:100%; height:40px; padding:0 12px; border:1px solid #e8e8ef; border-radius:4px; font-family:monospace; font-size:0.85rem; box-sizing:border-box;">
+            </div>
+            <div>
+                <label style="display:block; font-size:0.72rem; font-weight:700; text-transform:uppercase; color:var(--purple-primary); margin-bottom:5px;">Display Phone Text</label>
+                <input type="text" id="storePhoneDisplayInput" placeholder="+91 9160 133 199" style="width:100%; height:40px; padding:0 12px; border:1px solid #e8e8ef; border-radius:4px; font-size:0.85rem; box-sizing:border-box;">
+            </div>
+        </div>
+        <div>
+            <label style="display:block; font-size:0.72rem; font-weight:700; text-transform:uppercase; color:var(--purple-primary); margin-bottom:5px;">Instagram Profile URL</label>
+            <input type="url" id="storeInstagramUrlInput" placeholder="https://www.instagram.com/angeljewelleryofficial" style="width:100%; height:40px; padding:0 12px; border:1px solid #e8e8ef; border-radius:4px; font-size:0.85rem; box-sizing:border-box;">
+        </div>
+
+        <div style="font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.8px; color: #cca43b; margin-top: 6px;">
+            <i class="fas fa-truck-fast"></i> PIN-Code Shipping Tiers &amp; Bundle Offer
+        </div>
+        <div style="display:grid; grid-template-columns: repeat(3, 1fr); gap: 8px;">
+            <div>
+                <label style="display:block; font-size:0.65rem; font-weight:700; text-transform:uppercase; color:var(--purple-primary); margin-bottom:4px;">Local (&le;200km ₹)</label>
+                <input type="number" id="storeShipTierLocalInput" min="0" placeholder="50" style="width:100%; height:38px; padding:0 10px; border:1px solid #e8e8ef; border-radius:4px; font-size:0.85rem; box-sizing:border-box;">
+            </div>
+            <div>
+                <label style="display:block; font-size:0.65rem; font-weight:700; text-transform:uppercase; color:var(--purple-primary); margin-bottom:4px;">Regional (201-500 ₹)</label>
+                <input type="number" id="storeShipTierRegionalInput" min="0" placeholder="100" style="width:100%; height:38px; padding:0 10px; border:1px solid #e8e8ef; border-radius:4px; font-size:0.85rem; box-sizing:border-box;">
+            </div>
+            <div>
+                <label style="display:block; font-size:0.65rem; font-weight:700; text-transform:uppercase; color:var(--purple-primary); margin-bottom:4px;">National (&gt;500km ₹)</label>
+                <input type="number" id="storeShipTierNationalInput" min="0" placeholder="150" style="width:100%; height:38px; padding:0 10px; border:1px solid #e8e8ef; border-radius:4px; font-size:0.85rem; box-sizing:border-box;">
+            </div>
+        </div>
+        <div>
+            <label style="display:block; font-size:0.72rem; font-weight:700; text-transform:uppercase; color:var(--purple-primary); margin-bottom:5px;">Complete the Look Bundle Discount (%)</label>
+            <input type="number" id="storeCompleteTheLookPctInput" min="0" max="90" placeholder="10" style="width:100%; height:40px; padding:0 12px; border:1px solid #e8e8ef; border-radius:4px; font-size:0.85rem; box-sizing:border-box;">
+        </div>
+    `;
+
+    const submitBtn = document.getElementById('shippingSettingsSubmitBtn') || form.querySelector('button[type="submit"]');
+    if (submitBtn) {
+        form.insertBefore(wrapper, submitBtn);
+        submitBtn.innerText = 'Save All Store Settings';
+    } else {
+        form.appendChild(wrapper);
+    }
+}
+
 function renderStoreShippingSettingsForm() {
+    ensureFullStoreConfigFieldsInjected();
+    const cfg = (typeof ANGEL_STORE_CONFIG !== 'undefined') ? ANGEL_STORE_CONFIG : {};
+
     const thresholdInput = document.getElementById('storeShippingThresholdInput');
     const feeInput = document.getElementById('storeShippingFeeInput');
-    if (!thresholdInput || !feeInput) return;
+    if (thresholdInput) thresholdInput.value = siteSettingsRegistryCache.free_shipping_threshold ?? (cfg?.LOGISTICS?.FREE_SHIPPING_THRESHOLD || '');
+    if (feeInput) feeInput.value = siteSettingsRegistryCache.shipping_fee ?? (cfg?.LOGISTICS?.FLAT_SHIPPING_FEE || '');
 
-    thresholdInput.value = siteSettingsRegistryCache.free_shipping_threshold || '';
-    feeInput.value = siteSettingsRegistryCache.shipping_fee || '';
+    const rzpInput = document.getElementById('storeRazorpayKeyIdInput');
+    const merchantInput = document.getElementById('storeMerchantNameInput');
+    const currencyInput = document.getElementById('storeCurrencyCodeInput');
+    const themeInput = document.getElementById('storeThemeHexColorInput');
+    const waPhoneInput = document.getElementById('storeWhatsappPhoneRawInput');
+    const phoneDisplayInput = document.getElementById('storePhoneDisplayInput');
+
+    if (rzpInput) rzpInput.value = siteSettingsRegistryCache.razorpay_key_id || cfg?.PAYMENT_GATEWAY?.RAZORPAY_KEY_ID || '';
+    if (merchantInput) merchantInput.value = siteSettingsRegistryCache.merchant_name || cfg?.PAYMENT_GATEWAY?.MERCHANT_NAME || 'Angel Jewellery';
+    if (currencyInput) currencyInput.value = siteSettingsRegistryCache.currency_code || cfg?.PAYMENT_GATEWAY?.CURRENCY_CODE || 'INR';
+    if (themeInput) themeInput.value = siteSettingsRegistryCache.theme_hex_color || cfg?.PAYMENT_GATEWAY?.THEME_HEX_COLOR || '#202c55';
+    if (waPhoneInput) waPhoneInput.value = siteSettingsRegistryCache.whatsapp_phone_raw || cfg?.CONCIERGE_CHANNELS?.WHATSAPP_PHONE_RAW || '919160133199';
+    if (phoneDisplayInput) phoneDisplayInput.value = siteSettingsRegistryCache.store_phone_display || '+91 9160 133 199';
+
+    const instaInput = document.getElementById('storeInstagramUrlInput');
+    const localTierInput = document.getElementById('storeShipTierLocalInput');
+    const regionalTierInput = document.getElementById('storeShipTierRegionalInput');
+    const nationalTierInput = document.getElementById('storeShipTierNationalInput');
+    const ctlPctInput = document.getElementById('storeCompleteTheLookPctInput');
+
+    if (instaInput) instaInput.value = siteSettingsRegistryCache.instagram_url || 'https://www.instagram.com/angeljewelleryofficial?igsh=djNuZzlwMGY5NzBl';
+    if (localTierInput) localTierInput.value = siteSettingsRegistryCache.shipping_tier_local_fee ?? '50';
+    if (regionalTierInput) regionalTierInput.value = siteSettingsRegistryCache.shipping_tier_regional_fee ?? '100';
+    if (nationalTierInput) nationalTierInput.value = siteSettingsRegistryCache.shipping_tier_national_fee ?? '150';
+    if (ctlPctInput) ctlPctInput.value = siteSettingsRegistryCache.complete_the_look_discount_percent ?? '10';
 }
 
 async function handleStoreShippingSettingsSubmit(event) {
@@ -1063,13 +1171,37 @@ async function handleStoreShippingSettingsSubmit(event) {
     const sbUrl = ANGEL_STORE_CONFIG.DATABASE.SUPABASE_URL;
     const sbKey = ANGEL_STORE_CONFIG.DATABASE.SUPABASE_ANON_KEY;
 
-    const thresholdVal = document.getElementById('storeShippingThresholdInput').value.trim();
-    const feeVal = document.getElementById('storeShippingFeeInput').value.trim();
+    const thresholdVal = document.getElementById('storeShippingThresholdInput')?.value.trim() || '';
+    const feeVal = document.getElementById('storeShippingFeeInput')?.value.trim() || '';
+    const rzpKeyVal = document.getElementById('storeRazorpayKeyIdInput')?.value.trim() || '';
+    const merchantVal = document.getElementById('storeMerchantNameInput')?.value.trim() || '';
+    const currencyVal = (document.getElementById('storeCurrencyCodeInput')?.value.trim() || 'INR').toUpperCase();
+    const themeVal = document.getElementById('storeThemeHexColorInput')?.value.trim() || '#202c55';
+    const waPhoneVal = (document.getElementById('storeWhatsappPhoneRawInput')?.value.trim() || '').replace(/[^0-9]/g, '');
+    const phoneDisplayVal = document.getElementById('storePhoneDisplayInput')?.value.trim() || '';
+    const waLinkUriVal = waPhoneVal ? `https://wa.me/${waPhoneVal}` : '';
+    const instaUrlVal = document.getElementById('storeInstagramUrlInput')?.value.trim() || '';
+    const localTierVal = document.getElementById('storeShipTierLocalInput')?.value.trim() || '50';
+    const regionalTierVal = document.getElementById('storeShipTierRegionalInput')?.value.trim() || '100';
+    const nationalTierVal = document.getElementById('storeShipTierNationalInput')?.value.trim() || '150';
+    const ctlPctVal = document.getElementById('storeCompleteTheLookPctInput')?.value.trim() || '10';
 
     try {
         const updates = [
             { key: 'free_shipping_threshold', value: thresholdVal },
-            { key: 'shipping_fee', value: feeVal }
+            { key: 'shipping_fee', value: feeVal },
+            { key: 'razorpay_key_id', value: rzpKeyVal },
+            { key: 'merchant_name', value: merchantVal },
+            { key: 'currency_code', value: currencyVal },
+            { key: 'theme_hex_color', value: themeVal },
+            { key: 'whatsapp_phone_raw', value: waPhoneVal },
+            { key: 'whatsapp_link_uri', value: waLinkUriVal },
+            { key: 'store_phone_display', value: phoneDisplayVal },
+            { key: 'instagram_url', value: instaUrlVal },
+            { key: 'shipping_tier_local_fee', value: localTierVal },
+            { key: 'shipping_tier_regional_fee', value: regionalTierVal },
+            { key: 'shipping_tier_national_fee', value: nationalTierVal },
+            { key: 'complete_the_look_discount_percent', value: ctlPctVal }
         ];
 
         const response = await fetch(`${sbUrl}/rest/v1/SiteSettings`, {
@@ -1082,13 +1214,12 @@ async function handleStoreShippingSettingsSubmit(event) {
         });
         if (!response.ok) throw new Error("Supabase rejected the settings update.");
 
-        siteSettingsRegistryCache.free_shipping_threshold = thresholdVal;
-        siteSettingsRegistryCache.shipping_fee = feeVal;
-        alert("✨ Shipping settings saved! Takes effect immediately on the live site.");
+        updates.forEach(u => { siteSettingsRegistryCache[u.key] = u.value; });
+        alert("✨ All store settings saved! Changes are live on the storefront immediately.");
 
     } catch (err) {
         console.error(err);
-        alert("Could not save shipping settings. Make sure the SiteSettings table has been created in Supabase.");
+        alert("Could not save store settings. Make sure the SiteSettings table exists in Supabase.");
     } finally {
         submitBtn.disabled = false; submitBtn.innerText = originalText;
     }
