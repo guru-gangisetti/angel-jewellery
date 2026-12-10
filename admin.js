@@ -1321,6 +1321,7 @@ function setProductVariantMode(hasVariants) {
 }
 
 function openAdminFormModalForCreation(event) {
+    ensureWaistBeltOptionInCategorySelect();
     if (event) event.preventDefault(); 
     
     const formNode = document.getElementById('masterJewelryAdminForm');
@@ -1367,6 +1368,7 @@ function closeAdminFormVaultModal() {
 }
 
 function openAdminFormModalForEditing(event, id) {
+    ensureWaistBeltOptionInCategorySelect();
     if (event) event.stopPropagation();
     
     const product = productDatabase.find(p => p.id === parseInt(id));
@@ -3949,4 +3951,16 @@ function printAdminPackingSlip() {
         </html>
     `);
     printWin.document.close();
+}
+
+function ensureWaistBeltOptionInCategorySelect() {
+    const sel = document.getElementById('formProductCategory');
+    if (!sel) return;
+    const exists = Array.from(sel.options).some(opt => opt.value.trim().toLowerCase() === 'waist belt');
+    if (!exists) {
+        const opt = document.createElement('option');
+        opt.value = 'Waist Belt';
+        opt.textContent = 'Waist Belt';
+        sel.appendChild(opt);
+    }
 }

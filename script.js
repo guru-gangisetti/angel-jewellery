@@ -4709,6 +4709,7 @@ function shiftFlashVaultPage(directionOrPage) {
 const STYLE_CLUSTER_KEYWORD_ALIASES = {
     'cz': ['cz', 'cubic zirconia', 'silver polish', 'diamond', 'pink diamond'],
     'antique': ['antique', 'temple', 'nakshi', 'guttapusalu', 'kemp'],
+    'waist belt': ['waist belt', 'vaddanam', 'kamarbandh', 'oddianam', 'hip'],
     'handcrafted': ['handcrafted', 'heritage', 'devotion', 'radha', 'krishna', 'pendant'],
     'navratna': ['navratna', 'beads', 'multi-stone', 'stone', 'string'],
     'bodypart-neck': ['neck', 'necklace', 'haram', 'choker', 'chain', 'pendant', 'mangalsutra'],
