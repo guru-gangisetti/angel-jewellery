@@ -1153,7 +1153,7 @@ function renderNewArrivalsSection() {
         newArrivalCard.innerHTML = `
 
             <div class="angel-card-media">
-                <img id="new-arrival-img-${product.id}" src="${product.image}" loading="lazy" decoding="async" alt="${product.title}">
+                <img id="new-arrival-img-${product.id}" src="${resolveSafeProductImageUrl(product.image)}" loading="lazy" decoding="async" alt="${product.title}" onerror="this.onerror=null;this.src='angel-logo-new.webp';">
                 <span class="angel-card-badge" style="background: linear-gradient(135deg, #2a7b6a, #1f5f52); color: #fff;">New</span>
                 <button class="angel-card-wishlist wishlist-heart-btn ${isFavorited ? 'active' : ''}" 
                         onclick="event.stopPropagation(); toggleWishlistEngine(event, ${product.id}, this)" 
@@ -6524,4 +6524,11 @@ function preloadProductVariantImages(product) {
             bgImg.src = u;
         }
     });
+}
+function resolveSafeProductImageUrl(url) {
+    const raw = String(url || '').trim();
+    if (!raw || raw.includes('/product-images/angel-logo-new.webp')) {
+        return 'angel-logo-new.webp';
+    }
+    return raw;
 }
