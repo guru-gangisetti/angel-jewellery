@@ -1,4 +1,4 @@
-// =========================================================================
+﻿// =========================================================================
 // ANGEL JEWELLERY — ADMIN.JS
 // Loaded exclusively by admin.html. Self-contained runtime engine.
 // =========================================================================
@@ -1321,6 +1321,7 @@ function setProductVariantMode(hasVariants) {
 }
 
 function openAdminFormModalForCreation(event) {
+    ensureMangalasutraOptionInCategorySelect();
     ensureWaistBeltOptionInCategorySelect();
     if (event) event.preventDefault(); 
     
@@ -1368,6 +1369,7 @@ function closeAdminFormVaultModal() {
 }
 
 function openAdminFormModalForEditing(event, id) {
+    ensureMangalasutraOptionInCategorySelect();
     ensureWaistBeltOptionInCategorySelect();
     if (event) event.stopPropagation();
     
@@ -3961,6 +3963,17 @@ function ensureWaistBeltOptionInCategorySelect() {
         const opt = document.createElement('option');
         opt.value = 'Waist Belt';
         opt.textContent = 'Waist Belt';
+        sel.appendChild(opt);
+    }
+}
+function ensureMangalasutraOptionInCategorySelect() {
+    const sel = document.getElementById('formProductCategory');
+    if (!sel) return;
+    const exists = Array.from(sel.options).some(opt => opt.value.trim().toLowerCase() === 'mangalasutra');
+    if (!exists) {
+        const opt = document.createElement('option');
+        opt.value = 'Mangalasutra';
+        opt.textContent = 'Mangalasutra';
         sel.appendChild(opt);
     }
 }

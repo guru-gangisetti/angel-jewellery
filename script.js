@@ -1397,6 +1397,7 @@ function getCompleteTheLookDiscountPercent() {
 const COMPLETE_THE_LOOK_COMPLEMENT_MAP = [
     { has: 'neck', wants: ['earring'] },
     { has: 'haram', wants: ['earring'] },
+    { has: 'mangalasutra', wants: ['earring', 'bangle'] },
     { has: 'earring', wants: ['neck', 'haram'] },
     { has: 'bangle', wants: ['neck', 'earring', 'ring'] },
     { has: 'kada', wants: ['bangle', 'neck'] },
@@ -4880,6 +4881,7 @@ const STYLE_CLUSTER_KEYWORD_ALIASES = {
     'cz': ['cz', 'cubic zirconia', 'silver polish', 'diamond', 'pink diamond'],
     'antique': ['antique', 'temple', 'nakshi', 'guttapusalu', 'kemp'],
     'waist belt': ['waist belt', 'vaddanam', 'kamarbandh', 'oddianam', 'hip'],
+    'mangalasutra': ['mangalasutra', 'mangalsutra', 'black beads', 'nalla pusalu', 'nallapusalu', 'mangalyam'],
     'handcrafted': ['handcrafted', 'heritage', 'devotion', 'radha', 'krishna', 'pendant'],
     'navratna': ['navratna', 'beads', 'multi-stone', 'stone', 'string'],
     'bodypart-neck': ['neck', 'necklace', 'haram', 'choker', 'chain', 'pendant', 'mangalsutra'],
