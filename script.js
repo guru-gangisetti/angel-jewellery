@@ -1,4 +1,4 @@
-﻿// =========================================================================
+// =========================================================================
 // 💎 ANGEL JEWELLERY — GLOBAL MULTI-GRID METADATA DECK LAYOUT OVERRIDES
 // =========================================================================
 if (typeof document !== 'undefined' && !document.getElementById('angelJewelryGlobalMobileCardOverrides')) {
@@ -291,7 +291,8 @@ async function loadProductDatabaseEngine() {
             const verifiedPrice = defaultVariant ? parseFloat(defaultVariant.price) : (parseFloat(item.price) || 0);
             const rawOrig = (defaultVariant && defaultVariant.original_price) ? defaultVariant.original_price : item.original_price;
             const verifiedOriginalPrice = rawOrig ? (parseFloat(rawOrig) || null) : null;
-            const verifiedImage = defaultVariant ? (defaultVariant.image_url || defaultVariant.image) : (item.image || 'assets/placeholder.png');
+            const rawImg = defaultVariant ? (defaultVariant.image_url || defaultVariant.image) : (item.image || 'angel-logo-new.webp');
+            const verifiedImage = (rawImg && !String(rawImg).includes('/product-images/angel-logo-new.webp')) ? rawImg : 'angel-logo-new.webp';
             
             const liveStockLevel = defaultVariant ? parseInt(defaultVariant.stock) : (parseInt(item.stock) ?? 0);
             const updatedStatus = liveStockLevel <= 0 ? "sold" : String(item.status || 'available').trim().toLowerCase();
@@ -807,18 +808,20 @@ function filterCatalog(passedSearchQuery) {
                         
 
                         <div class="angel-card-media">
-                            <img id="catalog-card-img-${product.id}" 
-                                src="${product.image || 'assets/placeholder.png'}" 
-                                loading="lazy" decoding="async"
-                                alt="${product.title || 'Angel Jewellery piece'}"
-                                onerror="this.src='assets/placeholder.png'">
-                            ${product.badge ? `<span class="angel-card-badge" style="${getBadgeCustomStyles(product.badge)}">${product.badge}</span>` : ''}
-                            <button class="angel-card-wishlist wishlist-heart-btn ${isFavorited ? 'active' : ''}" 
-                                    onclick="event.stopPropagation(); toggleWishlistEngine(event, ${product.id}, this)" 
-                                    aria-label="Add to wishlist">
-                                <i class="${isFavorited ? 'fas' : 'far'} fa-heart" style="font-size: 0.8rem; color: ${isFavorited ? 'var(--pink-accent, #ff1493)' : '#202c55'};"></i>
-                            </button>
-                            ${isSoldOut ? `<div class="angel-card-soldout-scrim">Restocking Soon</div>` : ''}
+                            ${buildCardMediaHTML({
+                                idAttr: `catalog-card-img-${product.id}`,
+                                src: product.image || 'angel-logo-new.webp',
+                                alt: product.title || 'Angel Jewellery piece',
+                                videoUrl: getVariantVideoUrl(product, cardVariants[0]),
+                                isSoldOut,
+                                badgeHTML: product.badge ? `<span class="angel-card-badge" style="${getBadgeCustomStyles(product.badge)}">${product.badge}</span>` : '',
+                                wishlistHTML: `<button class="angel-card-wishlist wishlist-heart-btn ${isFavorited ? 'active' : ''}" 
+                                        onclick="event.stopPropagation(); toggleWishlistEngine(event, ${product.id}, this)" 
+                                        aria-label="Add to wishlist">
+                                    <i class="${isFavorited ? 'fas' : 'far'} fa-heart" style="font-size: 0.8rem; color: ${isFavorited ? 'var(--pink-accent, #ff1493)' : '#202c55'};"></i>
+                                </button>`,
+                                scrimHTML: `<div class="angel-card-soldout-scrim">Restocking Soon</div>`
+                            })}
                         </div>
                         
                         <div class="angel-card-body">
@@ -1153,13 +1156,19 @@ function renderNewArrivalsSection() {
         newArrivalCard.innerHTML = `
 
             <div class="angel-card-media">
-                <img id="new-arrival-img-${product.id}" src="${resolveSafeProductImageUrl(product.image)}" loading="lazy" decoding="async" alt="${product.title}" onerror="this.onerror=null;this.src='angel-logo-new.webp';">
-                <span class="angel-card-badge" style="background: linear-gradient(135deg, #2a7b6a, #1f5f52); color: #fff;">New</span>
-                <button class="angel-card-wishlist wishlist-heart-btn ${isFavorited ? 'active' : ''}" 
-                        onclick="event.stopPropagation(); toggleWishlistEngine(event, ${product.id}, this)" 
-                        aria-label="Add to wishlist">
-                    <i class="${isFavorited ? 'fas' : 'far'} fa-heart" style="font-size: 0.8rem; color: ${isFavorited ? 'var(--pink-accent, #ff1493)' : '#202c55'};"></i>
-                </button>
+                ${buildCardMediaHTML({
+                    idAttr: `new-arrival-img-${product.id}`,
+                    src: product.image,
+                    alt: product.title,
+                    videoUrl: getVariantVideoUrl(product, cardVariants[0]),
+                    isSoldOut: false,
+                    badgeHTML: `<span class="angel-card-badge" style="background: linear-gradient(135deg, #2a7b6a, #1f5f52); color: #fff;">New</span>`,
+                    wishlistHTML: `<button class="angel-card-wishlist wishlist-heart-btn ${isFavorited ? 'active' : ''}"
+                            onclick="event.stopPropagation(); toggleWishlistEngine(event, ${product.id}, this)" 
+                            aria-label="Add to wishlist">
+                        <i class="${isFavorited ? 'fas' : 'far'} fa-heart" style="font-size: 0.8rem; color: ${isFavorited ? 'var(--pink-accent, #ff1493)' : '#202c55'};"></i>
+                    </button>`
+                })}
             </div>
             <div class="angel-card-body">
                 <p class="angel-card-eyebrow">${product.category || 'Luxury Masterpiece'}</p>
@@ -1198,18 +1207,14 @@ function handleNewArrivalCardDotClick(event, productId, variantId, variantIdx) {
     if (imgEl && matchedVariant.image_url && imgEl.src !== matchedVariant.image_url) {
         const newImageUrl = matchedVariant.image_url;
         imgEl.style.opacity = "0.3";
-        const targetCardId = cardEl ? cardEl.id : '';
-        if (targetCardId) setCardVariantLoadingState(targetCardId, true);
         const preloader = new Image();
         preloader.onload = () => {
             imgEl.src = newImageUrl;
             imgEl.style.opacity = "1";
-            if (targetCardId) setCardVariantLoadingState(targetCardId, false);
         };
         preloader.onerror = () => {
             imgEl.src = newImageUrl;
             imgEl.style.opacity = "1";
-            if (targetCardId) setCardVariantLoadingState(targetCardId, false);
         };
         preloader.src = newImageUrl;
     }
@@ -1344,13 +1349,19 @@ function renderRecentlyViewedSection() {
 
         card.innerHTML = `
             <div class="angel-card-media">
-                <img src="${product.image}" loading="lazy" decoding="async" alt="${product.title}">
-                <button class="angel-card-wishlist wishlist-heart-btn ${isFavorited ? 'active' : ''}" 
-                        onclick="event.stopPropagation(); toggleWishlistEngine(event, ${product.id}, this)" 
-                        aria-label="Add to wishlist">
-                    <i class="${isFavorited ? 'fas' : 'far'} fa-heart" style="font-size: 0.8rem; color: ${isFavorited ? 'var(--pink-accent, #ff1493)' : '#202c55'};"></i>
-                </button>
-                ${isSoldOut ? `<div class="angel-card-soldout-scrim">Restocking Soon</div>` : ''}
+                ${buildCardMediaHTML({
+                    idAttr: `rv-img-${product.id}`,
+                    src: product.image || 'angel-logo-new.webp',
+                    alt: product.title || 'Angel Jewellery piece',
+                    videoUrl: getVariantVideoUrl(product, (product.product_variants && product.product_variants[0]) || null),
+                    isSoldOut,
+                    wishlistHTML: `<button class="angel-card-wishlist wishlist-heart-btn ${isFavorited ? 'active' : ''}" 
+                            onclick="event.stopPropagation(); toggleWishlistEngine(event, ${product.id}, this)" 
+                            aria-label="Add to wishlist">
+                        <i class="${isFavorited ? 'fas' : 'far'} fa-heart" style="font-size: 0.8rem; color: ${isFavorited ? 'var(--pink-accent, #ff1493)' : '#202c55'};"></i>
+                    </button>`,
+                    scrimHTML: `<div class="angel-card-soldout-scrim">Restocking Soon</div>`
+                })}
             </div>
             <div class="angel-card-body">
                 <p class="angel-card-eyebrow">${product.category || 'Luxury Masterpiece'}</p>
@@ -4830,9 +4841,15 @@ function renderFlashVaultShowroom() {
         return `
             <div class="angel-card ${isClaimed ? 'is-disabled' : ''}" onclick="openQuickViewShield(${item.id})" style="background: #ffffff; border: 1px solid #ece6d8;">
                 <div class="angel-card-media">
-                    <img src="${item.image || 'assets/placeholder.png'}" loading="lazy" decoding="async" alt="${item.title || 'Vault piece'}" onerror="this.src='assets/placeholder.png'">
-                    <span class="angel-card-badge" style="background: #202c55; color: #fff;">Vault Pick</span>
-                    ${isClaimed ? `<div class="angel-card-soldout-scrim">Restocking Soon</div>` : ''}
+                    ${buildCardMediaHTML({
+                        idAttr: `vault-img-${item.id}`,
+                        src: item.image || 'angel-logo-new.webp',
+                        alt: item.title || 'Vault piece',
+                        videoUrl: getVariantVideoUrl(item, (item.product_variants && item.product_variants[0]) || null),
+                        isSoldOut: isClaimed,
+                        badgeHTML: `<span class="angel-card-badge" style="background: #202c55; color: #fff;">Vault Pick</span>`,
+                        scrimHTML: `<div class="angel-card-soldout-scrim">Restocking Soon</div>`
+                    })}
                 </div>
                 <div class="angel-card-body">
                     <p class="angel-card-eyebrow">${item.category || 'Accessory'}</p>
@@ -5394,18 +5411,22 @@ function handleCatalogCardDotClick(event, productId, variantId, variantIdx) {
     if (imgEl && matchedVariant.image_url && imgEl.src !== matchedVariant.image_url) {
         const newImageUrl = matchedVariant.image_url;
         imgEl.style.opacity = "0.3";
-        const targetCardId = cardEl ? cardEl.id : '';
-        if (targetCardId) setCardVariantLoadingState(targetCardId, true);
+
+        // Preload the new image off-DOM first. Previously .src was swapped
+        // on a fixed 120ms timer regardless of whether the browser had
+        // actually finished fetching the new image yet — on anything but
+        // an instant cache hit, that left a blank/half-loaded frame
+        // visible right as opacity faded back to 1. Waiting for the
+        // preloader's onload means the swap-and-reveal only happens once
+        // the image is actually ready to paint.
         const preloader = new Image();
         preloader.onload = () => {
             imgEl.src = newImageUrl;
             imgEl.style.opacity = "1";
-            if (targetCardId) setCardVariantLoadingState(targetCardId, false);
         };
         preloader.onerror = () => {
-            imgEl.src = newImageUrl;
+            imgEl.src = newImageUrl; // let the card's existing onerror fallback handle a bad URL
             imgEl.style.opacity = "1";
-            if (targetCardId) setCardVariantLoadingState(targetCardId, false);
         };
         preloader.src = newImageUrl;
     }
@@ -6415,21 +6436,36 @@ function handleSectionCardDotClick(event, prefix, productId, variantId, variantI
     }
 
     const imgEl = document.getElementById(`${prefix}-img-${productId}`);
-    if (imgEl && matchedVariant.image_url && imgEl.src !== matchedVariant.image_url) {
-        const newImageUrl = matchedVariant.image_url;
+    const nextVideoUrl = getVariantVideoUrl(product, matchedVariant);
+    if (imgEl && nextVideoUrl) {
+        if (imgEl.tagName === 'VIDEO') {
+            if (imgEl.src !== nextVideoUrl) {
+                imgEl.src = nextVideoUrl;
+                imgEl.play && imgEl.play().catch(() => {});
+            }
+        } else {
+            const vidEl = document.createElement('video');
+            vidEl.id = imgEl.id;
+            vidEl.src = nextVideoUrl;
+            vidEl.autoplay = true;
+            vidEl.loop = true;
+            vidEl.muted = true;
+            vidEl.playsInline = true;
+            vidEl.preload = 'metadata';
+            vidEl.style.cssText = 'width:100%;height:100%;object-fit:cover;display:block;';
+            imgEl.replaceWith(vidEl);
+        }
+    } else if (imgEl && matchedVariant.image_url && imgEl.src !== matchedVariant.image_url) {
+        const newImageUrl = resolveSafeProductImageUrl(matchedVariant.image_url);
         imgEl.style.opacity = "0.3";
-        const targetCardId = cardEl ? cardEl.id : '';
-        if (targetCardId) setCardVariantLoadingState(targetCardId, true);
         const preloader = new Image();
         preloader.onload = () => {
             imgEl.src = newImageUrl;
             imgEl.style.opacity = "1";
-            if (targetCardId) setCardVariantLoadingState(targetCardId, false);
         };
         preloader.onerror = () => {
-            imgEl.src = newImageUrl;
+            imgEl.src = 'angel-logo-new.webp';
             imgEl.style.opacity = "1";
-            if (targetCardId) setCardVariantLoadingState(targetCardId, false);
         };
         preloader.src = newImageUrl;
     }
@@ -6488,47 +6524,46 @@ function handleSectionCardAddToCart(prefix, productId) {
 }
 
 
-function setCardVariantLoadingState(cardId, isLoading) {
-    const cardEl = document.getElementById(cardId);
-    if (!cardEl) return;
-    const mediaBox = cardEl.querySelector('.angel-card-media');
-    if (!mediaBox) return;
-
-    let loaderEl = mediaBox.querySelector('.angel-variant-loading-overlay');
-    if (isLoading) {
-        if (!loaderEl) {
-            loaderEl = document.createElement('div');
-            loaderEl.className = 'angel-variant-loading-overlay';
-            loaderEl.innerHTML = '<div class="angel-variant-spinner"></div><span>Loading shade...</span>';
-            loaderEl.style.cssText = 'position:absolute;inset:0;background:rgba(255,255,255,0.72);backdrop-filter:blur(2px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;z-index:4;font-family:Montserrat,sans-serif;font-size:0.65rem;font-weight:700;color:#202c55;letter-spacing:0.5px;text-transform:uppercase;pointer-events:none;';
-            const spinner = loaderEl.querySelector('.angel-variant-spinner');
-            if (spinner) {
-                spinner.style.cssText = 'width:20px;height:20px;border:2.5px solid rgba(32,44,85,0.18);border-top-color:#ff1493;border-radius:50%;animation:luxurySpin 0.7s linear infinite;';
-            }
-            mediaBox.appendChild(loaderEl);
-        }
-        loaderEl.style.display = 'flex';
-    } else if (loaderEl) {
-        loaderEl.style.display = 'none';
-    }
-}
-
-function preloadProductVariantImages(product) {
-    const vars = product?.product_variants || product?.Product_Variants || product?.variants || [];
-    if (!Array.isArray(vars) || vars.length <= 1) return;
-    vars.forEach(v => {
-        const u = v && (v.image_url || v.imageUrl);
-        if (u && u !== 'assets/placeholder.png') {
-            const bgImg = new Image();
-            bgImg.decoding = 'async';
-            bgImg.src = u;
-        }
-    });
-}
 function resolveSafeProductImageUrl(url) {
     const raw = String(url || '').trim();
     if (!raw || raw.includes('/product-images/angel-logo-new.webp')) {
         return 'angel-logo-new.webp';
     }
     return raw;
+}
+
+
+function getVariantVideoUrl(product, variant) {
+    const vMedia = variant && Array.isArray(variant.gallery_media) ? variant.gallery_media : [];
+    const vVid = vMedia.find(m => m && (m.type === 'video' || String(m.url || '').toLowerCase().endsWith('.mp4')));
+    if (vVid && vVid.url) return vVid.url;
+
+    const pMedia = product && Array.isArray(product.gallery_media) ? product.gallery_media : [];
+    const pVid = pMedia.find(m => m && (m.type === 'video' || String(m.url || '').toLowerCase().endsWith('.mp4')));
+    if (pVid && pVid.url) return pVid.url;
+
+    const rawUrl = (variant && (variant.image_url || variant.image)) || (product && product.image) || '';
+    if (String(rawUrl).toLowerCase().endsWith('.mp4')) return rawUrl;
+    return '';
+}
+
+function buildCardMediaHTML(opts) {
+    const { idAttr, src, alt, videoUrl, isSoldOut, badgeHTML, wishlistHTML, scrimHTML } = opts;
+    const safeSrc = resolveSafeProductImageUrl(src);
+    if (videoUrl) {
+        return `
+            <video id="${idAttr}" src="${videoUrl}" autoplay loop muted playsinline preload="metadata"
+                   style="width:100%;height:100%;object-fit:cover;display:block;"></video>
+            ${badgeHTML || ''}
+            ${wishlistHTML || ''}
+            ${isSoldOut ? (scrimHTML || '') : ''}
+        `;
+    }
+    return `
+        <img id="${idAttr}" src="${safeSrc}" loading="lazy" decoding="async" alt="${alt}"
+             onerror="this.onerror=null;this.src='angel-logo-new.webp';">
+        ${badgeHTML || ''}
+        ${wishlistHTML || ''}
+        ${isSoldOut ? (scrimHTML || '') : ''}
+    `;
 }
