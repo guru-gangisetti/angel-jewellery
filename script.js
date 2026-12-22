@@ -2435,6 +2435,7 @@ function openQuickViewShield(id) {
     updateProductDeepLinkUrl(product.id);
     updateQuickViewAvailabilityAndRestockUI(product, currentStock);
     renderQuickViewProductReviews(product.id);
+    renderQuickViewReviewCtaButton(product.id);
 
     renderQuickViewGallery(product);
     renderQuickViewPairingRecommendations(product);
@@ -6333,6 +6334,26 @@ function updateQuickViewAvailabilityAndRestockUI(product, stockCount) {
             restockBox.innerHTML = '';
         }
     }
+}
+
+function renderQuickViewReviewCtaButton(productId) {
+    const reviewsSection = document.getElementById('qvProductReviewsSection');
+    if (!reviewsSection) return;
+    let ctaWrap = document.getElementById('qvWriteReviewCtaWrap');
+    if (!ctaWrap) {
+        ctaWrap = document.createElement('div');
+        ctaWrap.id = 'qvWriteReviewCtaWrap';
+        ctaWrap.style.cssText = 'margin-top: 12px; display: flex; justify-content: flex-start;';
+        reviewsSection.insertAdjacentElement('afterend', ctaWrap);
+    }
+    ctaWrap.innerHTML = `
+        <button type="button" id="qvWriteReviewBtn" onclick="closeQuickViewShield(); openCustomerFeedbackModal(null, ${productId});"
+                style="width: 100%; padding: 10px 14px; background: #fafafa; color: #202c55; border: 1px solid #e8e8ef; border-radius: 4px; font-family: 'Montserrat', sans-serif; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.8px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 7px; transition: all 0.2s ease;"
+                onmouseover="this.style.borderColor='#cca43b'; this.style.background='#fcfbf7';"
+                onmouseout="this.style.borderColor='#e8e8ef'; this.style.background='#fafafa';">
+            <i class="far fa-star" style="color: #cca43b;"></i> Review This Piece
+        </button>
+    `;
 }
 
 async function renderQuickViewProductReviews(productId) {
